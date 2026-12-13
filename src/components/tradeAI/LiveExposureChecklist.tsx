@@ -27,75 +27,131 @@ export default function LiveExposureChecklist({
     }
 
     const items = checklist || [];
-    const isProfit = (portfolioSummary?.totalUnrealizedPnL || 0) >= 0;
+    const canExpand = items.length > 0;
+    const pnl = portfolioSummary?.totalUnrealizedPnL;
+    const isProfit = pnl != null && pnl > 0;
+    const isLoss = pnl != null && pnl < 0;
+
+    const formatSignedDollars = (val: number) => {
+        const formatted = Math.abs(val).toLocaleString("en-US", {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 0,
+        });
+        if (val > 0) return `+$${formatted}`;
+        if (val < 0) return `-$${formatted}`;
+        return `$${formatted}`;
+    };
 
     return (
-        <div className="mx-4 md:mx-8 mb-2 bg-white border border-neutral-200/90 rounded-lg text-neutral-900 transition-all shadow-2xs">
-            {/* Ultra-compact 1-line Header Bar (Height < 36px) */}
-            <div className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                    <div className="p-1 bg-emerald-50 text-emerald-600 rounded-md border border-emerald-100 shrink-0">
-                        <Activity className="w-3.5 h-3.5 animate-pulse" />
+        <div className="mx-4 mb-2 rounded-lg border border-zinc-200 bg-white text-zinc-900 md:mx-8">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <div className="shrink-0 rounded-md border border-zinc-200 bg-zinc-50 p-1 text-zinc-700">
+                        <Activity className="h-3.5 w-3.5" aria-hidden="true" />
                     </div>
-                    <span className="font-semibold text-neutral-800 truncate">
-                        Live Exposure &amp; Risk Checklist
+                    <span className="truncate font-semibold text-zinc-900">
+                        Exposure &amp; Risk Checklist
                     </span>
 
                     {portfolioSummary && portfolioSummary.totalOpenPositions > 0 && (
-                        <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono text-neutral-500 border-l border-neutral-200 pl-2">
+                        <div className="hidden flex-wrap items-center gap-2 border-l border-zinc-200 pl-2 text-xs tabular-nums text-zinc-600 sm:flex">
                             <span>{portfolioSummary.totalOpenPositions} Open</span>
-                            <span>•</span>
-                            <span>Value: ${portfolioSummary.totalPositionValue.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>
-                            <span>•</span>
-                            <span className={`font-semibold flex items-center gap-0.5 ${isProfit ? "text-emerald-600" : "text-rose-600"}`}>
-                                {isProfit ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                                {isProfit ? "+" : ""}${portfolioSummary.totalUnrealizedPnL.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                            <span aria-hidden="true">·</span>
+                            <span>
+                                Value:{" "}
+                                {portfolioSummary.totalPositionValue == null
+                                    ? "Unavailable"
+                                    : `$${portfolioSummary.totalPositionValue.toLocaleString("en-US", {
+                                          minimumFractionDigits: 0,
+                                          maximumFractionDigits: 0,
+                                      })}`}
                             </span>
+                            <span aria-hidden="true">·</span>
+                            <span
+                                className={`flex items-center gap-0.5 font-semibold ${
+                                    pnl == null
+                                        ? "text-zinc-600"
+                                        : isProfit
+                                        ? "text-emerald-700"
+                                        : isLoss
+                                        ? "text-rose-700"
+                                        : "text-zinc-700"
+                                }`}
+                            >
+                                {pnl != null && pnl !== 0 && (isProfit ? <TrendingUp className="h-3 w-3" aria-hidden="true" /> : <TrendingDown className="h-3 w-3" aria-hidden="true" />)}
+                                {pnl == null ? "P/L unavailable" : formatSignedDollars(pnl)}
+                            </span>
+                            {Boolean(portfolioSummary.unpricedPositions) && (
+                                <span className="text-zinc-500">
+                                    {portfolioSummary.unpricedPositions} unpriced
+                                </span>
+                            )}
                         </div>
                     )}
                 </div>
 
-                <button
-                    onClick={() => setIsExpanded(!isExpanded)}
-                    className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded transition-colors shrink-0"
-                >
-                    {isExpanded ? "Hide Details" : `Risk Diagnosis (${items.length > 0 ? items.length : activePositionsCount})`}
-                    {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                </button>
+                {canExpand ? (
+                    <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => setIsExpanded(!isExpanded)}
+                        className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
+                    >
+                        {isExpanded ? "Hide Details" : `Risk Diagnosis (${items.length})`}
+                        {isExpanded ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
+                    </button>
+                ) : (
+                    <span className="shrink-0 text-xs text-zinc-500">
+                        No risk alerts
+                    </span>
+                )}
             </div>
 
-            {/* Collapsible Details Panel (Only shown when user clicks to expand) */}
-            {isExpanded && (
-                <div className="px-3 pb-3 pt-2 border-t border-neutral-100 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs bg-neutral-50/50 rounded-b-lg">
+            {isExpanded && canExpand && (
+                <div className="grid grid-cols-1 gap-2.5 rounded-b-lg border-t border-zinc-200 bg-zinc-50 px-3 pb-3 pt-2 text-xs md:grid-cols-2 lg:grid-cols-3">
                     {items.map((item, idx) => {
                         const isSafe = item.status === "safe";
                         const isWarning = item.status === "warning";
+                        const statusLabel = isSafe ? "Safe" : isWarning ? "Warning" : "High Risk";
 
                         return (
                             <div
                                 key={idx}
-                                className={`p-2.5 rounded-lg border transition-all text-xs flex items-start gap-2 ${
+                                className={`flex items-start gap-2 rounded-lg border p-2.5 text-xs ${
                                     isSafe
-                                        ? "bg-emerald-50/60 border-emerald-200/80 text-emerald-950"
+                                        ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
                                         : isWarning
-                                        ? "bg-amber-50/60 border-amber-200/80 text-amber-950"
-                                        : "bg-rose-50/60 border-rose-200/80 text-rose-950"
+                                        ? "border-amber-200 bg-amber-50/70 text-amber-950"
+                                        : "border-rose-200 bg-rose-50/70 text-rose-950"
                                 }`}
                             >
-                                <div className="shrink-0 mt-0.5">
+                                <div className="mt-0.5 shrink-0">
                                     {isSafe ? (
-                                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                        <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                                     ) : isWarning ? (
-                                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                                        <AlertTriangle className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
                                     ) : (
-                                        <AlertOctagon className="w-3.5 h-3.5 text-rose-600" />
+                                        <AlertOctagon className="h-3.5 w-3.5 text-rose-700" aria-hidden="true" />
                                     )}
                                 </div>
-                                <div className="space-y-0.5 min-w-0">
-                                    <div className="font-semibold text-[11px] text-neutral-900 truncate">
-                                        {item.title}
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                    <div className="flex items-center justify-between gap-1.5">
+                                        <span className="truncate text-xs font-semibold text-zinc-900">
+                                            {item.title}
+                                        </span>
+                                        <span
+                                            className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-medium ${
+                                                isSafe
+                                                    ? "bg-emerald-100 text-emerald-800"
+                                                    : isWarning
+                                                    ? "bg-amber-100 text-amber-800"
+                                                    : "bg-rose-100 text-rose-800"
+                                            }`}
+                                        >
+                                            {statusLabel}
+                                        </span>
                                     </div>
-                                    <p className="text-[10.5px] text-neutral-600 leading-tight">
+                                    <p className="text-xs leading-snug text-zinc-700">
                                         {item.message}
                                     </p>
                                 </div>

@@ -9,7 +9,7 @@ export default function StatisticsLayout({
     return (
         <div className="flex min-h-full flex-col">
             <Filtering isStatisticsPage={true} />
-            <section className="min-w-0 flex-1 px-3 md:px-6">{children}</section>
+            <section className="min-w-0 flex-1">{children}</section>
         </div>
     );
 }

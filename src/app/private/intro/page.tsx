@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useFormStatus } from "react-dom";
 import Image from "next/image";
 import { Handshake, MessageCircle, Star } from "lucide-react";
 import { completeOnboarding } from "@/server/actions/user";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { VaultQuantLogo } from "@/components/icons";
 
 const STEPS = [
@@ -57,10 +57,24 @@ const STEPS = [
 ];
 
 export default function Page() {
+    const router = useRouter();
     const [step, setStep] = useState(0);
+    const [isFinishing, setIsFinishing] = useState(false);
     const total = STEPS.length;
     const isFirst = step === 0;
     const isLast = step === total - 1;
+
+    const handleFinish = async () => {
+        if (isFinishing) return;
+        setIsFinishing(true);
+        try {
+            await completeOnboarding();
+            router.push("/private/calendar");
+        } catch {
+            toast.error("Could not complete setup. Please try again.");
+            setIsFinishing(false);
+        }
+    };
 
     // Optional: arrow-key navigation
     useEffect(() => {
@@ -73,97 +87,153 @@ export default function Page() {
     }, [isFirst, isLast, total]);
 
     return (
-        <div className="mx-auto flex h-full w-full flex-col p-12 absolute top-0 left-0 right-0 bottom-0 bg-white z-[9999]">
-            <div className="mb-5 flex shrink-0 items-center gap-2 font-semibold text-zinc-900">
-                <VaultQuantLogo size={24} />VaultQuant
+        <div className="fixed inset-0 z-[9999] flex flex-col justify-between overflow-y-auto bg-white p-6 text-zinc-900 md:p-10">
+            <div className="mx-auto flex w-full max-w-5xl shrink-0 items-center justify-between gap-4">
+                <div className="flex items-center gap-2 font-semibold text-zinc-900">
+                    <VaultQuantLogo size={24} />
+                    <span>VaultQuant</span>
+                </div>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={isFinishing}
+                    onClick={() => void handleFinish()}
+                    className="text-zinc-600 hover:text-zinc-900"
+                >
+                    Skip
+                </Button>
             </div>
-            <main className="flex-1" aria-live="polite">
-                <h2 className="mb-2 text-xl font-medium">{STEPS[step].title}</h2>
-                <p className="text-tertiary text-sm">{STEPS[step].body}</p>
-            </main>
-            {STEPS[step].image && (
-                <div className="w-full h-full flex items-center justify-center">
-                    <Image src={STEPS[step].image} alt={STEPS[step].title} width={1200} height={1200} />
-                </div>
-            )}
-            {STEPS[step].video && (
-                <div className="w-full h-full flex items-center justify-center">
-                    <video src={STEPS[step].video} width={1000} height={1000} autoPlay loop muted playsInline />
-                </div>
-            )}
-            {STEPS[step].last && (
-                <div className="w-full h-full flex items-center justify-center gap-12">
-                    <div className="flex flex-col gap-2 p-8 border border-zinc-300 rounded-xl w-[300px] h-[240px]">
-                        <MessageCircle size={24} />
-                        <h1 className="text-2xl font-bold mb-2">Feedback</h1>
-                        <p className="text-sm text-zinc-500">Share a bug report or feature request in the project&apos;s GitHub issues.</p>
-                        <a href="https://github.com/postsoma-2050/VaultQuant/issues" target="_blank" rel="noreferrer" className="text-sm underline underline-offset-4">Open issues</a>
-                    </div>
-                    <div className="flex flex-col gap-2 p-8 border border-zinc-300 rounded-xl w-[300px] h-[240px]">
-                        <Star size={24} />
-                        <h1 className="text-2xl font-bold mb-2">GitHub</h1>
-                        <p className="text-sm text-zinc-500">Give us a star on GitHub — more stars help us prioritize and build new features.</p>
-                        <a href="https://github.com/postsoma-2050/VaultQuant" target="_blank" rel="noreferrer" className="text-sm underline underline-offset-4">View repository</a>
-                    </div>
-                    <div className="flex flex-col gap-2 p-8 border border-zinc-300 rounded-xl w-[300px] h-[240px]">
-                        <Handshake size={24} />
-                        <h1 className="text-2xl font-bold mb-2">Collaboration</h1>
 
-                        <p className="text-sm text-zinc-500">Open to collaboration — create a GitHub issue to request a collab; we love working with passionate people.</p>
-                    </div>
-                </div>
-            )}
+            <div className="mx-auto my-6 flex w-full max-w-5xl flex-1 flex-col justify-center gap-6">
+                <section aria-live="polite" className="space-y-2">
+                    <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
+                        {STEPS[step].title}
+                    </h1>
+                    <p className="max-w-2xl text-sm leading-relaxed text-zinc-600">
+                        {STEPS[step].body}
+                    </p>
+                </section>
 
-            <footer className="flex items-center justify-end">
-                {/* Back (hidden on first) */}
+                {STEPS[step].image && (
+                    <div className="flex w-full items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 p-4">
+                        <Image
+                            src={STEPS[step].image}
+                            alt={STEPS[step].title}
+                            width={1200}
+                            height={800}
+                            className="max-h-[48vh] w-auto max-w-full rounded-md object-contain"
+                        />
+                    </div>
+                )}
+
+                {STEPS[step].video && (
+                    <div className="flex w-full items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 p-4">
+                        <video
+                            src={STEPS[step].video}
+                            width={1000}
+                            height={700}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            className="max-h-[48vh] w-auto max-w-full rounded-md object-contain"
+                        />
+                    </div>
+                )}
+
+                {STEPS[step].last && (
+                    <div className="grid w-full max-w-4xl grid-cols-1 gap-4 md:grid-cols-3">
+                        <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-white p-6">
+                            <MessageCircle size={22} aria-hidden="true" />
+                            <h2 className="text-lg font-semibold text-zinc-900">Feedback</h2>
+                            <p className="text-sm text-zinc-600">
+                                Share a bug report or feature request in the project&apos;s GitHub issues.
+                            </p>
+                            <a
+                                href="https://github.com/postsoma-2050/VaultQuant/issues"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="mt-auto text-sm font-medium text-zinc-900 underline underline-offset-4"
+                            >
+                                Open issues
+                            </a>
+                        </div>
+                        <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-white p-6">
+                            <Star size={22} aria-hidden="true" />
+                            <h2 className="text-lg font-semibold text-zinc-900">GitHub</h2>
+                            <p className="text-sm text-zinc-600">
+                                Give us a star on GitHub — more stars help us prioritize and build new features.
+                            </p>
+                            <a
+                                href="https://github.com/postsoma-2050/VaultQuant"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="mt-auto text-sm font-medium text-zinc-900 underline underline-offset-4"
+                            >
+                                View repository
+                            </a>
+                        </div>
+                        <div className="flex flex-col gap-2 rounded-lg border border-zinc-200 bg-white p-6">
+                            <Handshake size={22} aria-hidden="true" />
+                            <h2 className="text-lg font-semibold text-zinc-900">Collaboration</h2>
+                            <p className="text-sm text-zinc-600">
+                                Open to collaboration — create a GitHub issue to request a collab; we love working with passionate people.
+                            </p>
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            <footer className="mx-auto flex w-full max-w-5xl shrink-0 flex-wrap items-center justify-between gap-4 border-t border-zinc-200 pt-4">
+                <ol
+                    className="flex items-center gap-2"
+                    aria-label={`Step ${step + 1} of ${total}`}
+                >
+                    {Array.from({ length: total }).map((_, i) => {
+                        const active = i === step;
+                        return (
+                            <li key={i} aria-current={active ? "step" : undefined}>
+                                <span
+                                    className={[
+                                        "block h-1.5 rounded-full transition-all duration-300 ease-in-out",
+                                        active ? "w-5 bg-zinc-900" : "w-1.5 bg-zinc-300",
+                                    ].join(" ")}
+                                />
+                            </li>
+                        );
+                    })}
+                </ol>
+
                 <div className="flex items-center gap-2">
                     {!isFirst && (
-                        <Button variant="outline" onClick={() => setStep((s) => Math.max(0, s - 1))}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isFinishing}
+                            onClick={() => setStep((s) => Math.max(0, s - 1))}
+                        >
                             Back
                         </Button>
                     )}
                     {!isLast ? (
-                        <Button onClick={() => setStep((s) => Math.min(total - 1, s + 1))}>Next</Button>
+                        <Button
+                            type="button"
+                            onClick={() => setStep((s) => Math.min(total - 1, s + 1))}
+                        >
+                            Next
+                        </Button>
                     ) : (
-                        <form action={async () => { await completeOnboarding(); redirect("/private/calendar") }}>
-                            <input type="hidden" name="redirectTo" />
-                            <StartButton />
-                        </form>
+                        <Button
+                            type="button"
+                            disabled={isFinishing}
+                            onClick={() => void handleFinish()}
+                        >
+                            {isFinishing ? "Starting…" : "Start Journal"}
+                        </Button>
                     )}
                 </div>
             </footer>
-            {/* Non-interactive progress dots */}
-            <ol
-                className="my-6 flex items-center justify-center gap-2 absolute bottom-10 left-1/2 -translate-x-1/2"
-                aria-label={`Step ${step + 1} of ${total}`}
-            >
-                {Array.from({ length: total }).map((_, i) => {
-                    const active = i === step;
-                    return (
-
-                        <span
-                            key={i}
-                            className={[
-                                "block h-1.5 rounded-full",
-                                // smooth animation
-                                "transition-all duration-400 ease-in-out motion-safe:transition-all",
-                                "will-change-[width,background-color]",
-                                active ? "w-4 bg-black/90" : "w-1.5 bg-black/30",
-                            ].join(" ")}
-                        />
-
-                    );
-                })}
-            </ol>
         </div>
-    );
-}
-
-function StartButton() {
-    const { pending } = useFormStatus();
-    return (
-        <Button type="submit" disabled={pending}>
-            {pending ? "Starting…" : "Start Journal"}
-        </Button>
     );
 }

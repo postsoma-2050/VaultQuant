@@ -27,10 +27,7 @@ const HomePageFooter = () => {
                     
                     <div className="relative z-10 flex flex-col items-center text-center space-y-8">
                         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-zinc-700 bg-zinc-800/50 text-xs md:text-sm text-zinc-300 backdrop-blur-sm">
-                            <span className="relative flex h-2 w-2">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
-                            </span>
+                            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
                             Start with your own records
                         </div>
 
@@ -74,13 +71,13 @@ const HomePageFooter = () => {
                                 <Link
                                     key={link.href}
                                     href={link.href}
-                                    className="w-fit underline-offset-4 hover:text-zinc-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500">
+                                    className="inline-flex min-h-6 w-fit items-center underline-offset-4 hover:text-zinc-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500">
                                     {link.label}
                                 </Link>
                             ))}
                         </nav>
 
-                        <div className="text-sm text-zinc-400 pt-2">
+                        <div className="pt-2 text-sm text-zinc-600">
                             <p>© {new Date().getFullYear()} VaultQuant. All rights reserved.</p>
                         </div>
                     </div>

@@ -1,18 +1,20 @@
 import TypingAnimation from "@/features/ai/typingAnimation";
 import { dialogWindowType } from "@/types/tradeAI.types";
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import CustomLoading from "../CustomLoading";
 
 export const ReportCard = ({
     items,
     loading,
+    pendingQuestion,
 }: {
     items: dialogWindowType[];
     loading: boolean;
+    pendingQuestion?: string | null;
 }) => {
     return (
         <div className="relative mx-auto w-full max-w-3xl">
-            <AutoScrollDiv>
+            <AutoScrollDiv scrollKey={`${items.length}-${pendingQuestion ?? ""}-${loading}`}>
                 {items.map((item, index) => {
                     if (item.type === "user") {
                         return (
@@ -37,6 +39,17 @@ export const ReportCard = ({
                         </div>
                     );
                 })}
+                {pendingQuestion && (
+                    <div className="mb-6 flex justify-end">
+                        <div className="flex max-w-full flex-col md:max-w-[75%]">
+                            <div className="flex items-end gap-2 rounded-xl bg-zinc-100 px-4 py-2.5">
+                                <p className="text-sm text-zinc-700">
+                                    {pendingQuestion}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                )}
                 {loading && <CustomLoading />}
             </AutoScrollDiv>
         </div>
@@ -45,10 +58,23 @@ export const ReportCard = ({
 
 interface AutoScrollDivProps {
     children: ReactNode;
+    scrollKey: string;
 }
 
 const AutoScrollDiv: React.FC<AutoScrollDivProps> = ({
     children,
+    scrollKey,
 }) => {
-    return <div className="pb-6">{children}</div>;
+    const bottomRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        bottomRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
+    }, [scrollKey]);
+
+    return (
+        <div className="pb-6">
+            {children}
+            <div ref={bottomRef} />
+        </div>
+    );
 };

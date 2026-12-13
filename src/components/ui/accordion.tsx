@@ -19,22 +19,32 @@ const AccordionItem = React.forwardRef<
 ));
 AccordionItem.displayName = "AccordionItem";
 
+interface AccordionTriggerProps
+    extends React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Trigger> {
+    headingLevel?: "h2" | "h3" | "h4";
+}
+
 const AccordionTrigger = React.forwardRef<
     React.ElementRef<typeof AccordionPrimitive.Trigger>,
-    React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Trigger>
->(({ className, children, ...props }, ref) => (
-    <AccordionPrimitive.Header className="flex flex-1">
-        <AccordionPrimitive.Trigger
-            ref={ref}
-            className={cn(
-                "flex flex-1 items-center justify-between font-medium transition-all text-left [&[data-state=open]>svg]:rotate-180",
-                className
-            )}
-            {...props}>
-            {children}
-        </AccordionPrimitive.Trigger>
-    </AccordionPrimitive.Header>
-));
+    AccordionTriggerProps
+>(({ className, children, headingLevel = "h3", ...props }, ref) => {
+    const HeadingTag = headingLevel;
+    return (
+        <AccordionPrimitive.Header asChild>
+            <HeadingTag className="flex flex-1">
+                <AccordionPrimitive.Trigger
+                    ref={ref}
+                    className={cn(
+                        "flex flex-1 items-center justify-between font-medium transition-all text-left [&[data-state=open]>svg]:rotate-180",
+                        className
+                    )}
+                    {...props}>
+                    {children}
+                </AccordionPrimitive.Trigger>
+            </HeadingTag>
+        </AccordionPrimitive.Header>
+    );
+});
 AccordionTrigger.displayName = AccordionPrimitive.Trigger.displayName;
 
 const AccordionContent = React.forwardRef<

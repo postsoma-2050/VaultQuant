@@ -19,8 +19,6 @@ import { toast } from "sonner";
 import CategoryInfoTip from "./CategoryInfoTip";
 import LiveExposureChecklist from "./LiveExposureChecklist";
 
-import { Trades } from "@/types";
-
 interface ReportPageProps {
     goBackButton: string;
     backHref?: string;
@@ -29,9 +27,10 @@ interface ReportPageProps {
     report: ReportType | null;
     setReport: React.Dispatch<React.SetStateAction<ReportType | null>>;
     setTokens?: React.Dispatch<React.SetStateAction<number | undefined>>;
-    enrichedTrades?: Trades[] | null;
     openPositions?: OpenPositionPayload[] | null;
     portfolioSummary?: PortfolioRiskSummary | null;
+    aiStatus?: "idle" | "loading" | "ready" | "error";
+    aiError?: string | null;
 }
 
 export default function ReportPage({
@@ -41,9 +40,10 @@ export default function ReportPage({
     report,
     setReport,
     setTokens,
-    enrichedTrades,
     openPositions,
     portfolioSummary,
+    aiStatus,
+    aiError,
 }: ReportPageProps) {
     const [selectCategory, setSelectCategory] =
         useState<Category>("moneyManagement");
@@ -83,15 +83,18 @@ export default function ReportPage({
     if (report) {
         return (
             <div className="flex h-full min-h-0 min-w-0 flex-col">
-                <div className="relative flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3 md:px-8">
-                    <Link
-                        href={backHref}
-                        className="relative group inline-block cursor-pointer">
-                        <div className="flex items-center gap-2 text-sm text-zinc-600 hover:text-zinc-900">
-                            <ArrowUpLeft size={16} />
-                            {goBackButton}
-                        </div>
-                    </Link>
+                <div className="relative flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 bg-white px-4 py-3 md:px-8">
+                    <div className="flex min-w-0 items-center gap-3">
+                        <Link
+                            href={backHref}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-2.5 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900">
+                            <ArrowUpLeft size={16} aria-hidden="true" />
+                            <span>{goBackButton}</span>
+                        </Link>
+                        <h1 className="truncate text-2xl font-semibold tracking-tight text-zinc-900">
+                            Performance Report
+                        </h1>
+                    </div>
 
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <Select
@@ -99,7 +102,9 @@ export default function ReportPage({
                             onValueChange={(value: Category) =>
                                 setSelectCategory(value)
                             }>
-                            <SelectTrigger className="h-9 w-[180px] rounded-md border-zinc-200 font-medium text-zinc-700 hover:bg-zinc-50">
+                            <SelectTrigger
+                                aria-label="Report category"
+                                className="h-9 w-[185px] rounded-md border-zinc-200 font-medium text-zinc-700 hover:bg-zinc-50">
                                 <SelectValue placeholder="Choose category" />
                             </SelectTrigger>
                             <SelectContent>
@@ -136,15 +141,14 @@ export default function ReportPage({
                 {/* Info tip explaining the selected category */}
                 <CategoryInfoTip category={selectCategory} />
 
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                     <GeneratedReport
                         report={report}
                         setReport={setReport}
                         setTokens={setTokens}
                         selectCategory={selectCategory}
-                        enrichedTrades={enrichedTrades}
-                        openPositions={positions}
-                        portfolioSummary={summary}
+                        aiStatus={aiStatus}
+                        aiError={aiError}
                     />
                 </div>
             </div>

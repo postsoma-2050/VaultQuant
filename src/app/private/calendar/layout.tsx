@@ -42,9 +42,12 @@ export default function CalendarLayout({ children }: { children: ReactNode }) {
     const monthTradeSummaryForMonthView = useAppSelector(
         (state) => state.tradeRecords.yearViewSummary
     );
+    const listOfTrades = useAppSelector(
+        (state) => state.tradeRecords.listOfTrades
+    );
 
     const monthViewTotal =
-        monthTradeSummaryForMonthView[`${(month ?? currentMonth) + 1}-${year}`];
+        monthTradeSummaryForMonthView[`${(month ?? currentMonth) + 1}-${year ?? currentYear}`];
 
     const yearTradeSummaryForYearView = useAppSelector(
         (state) => state.tradeRecords.totalOfParticularYearSummary
@@ -52,12 +55,13 @@ export default function CalendarLayout({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         if (
+            listOfTrades !== null &&
             monthTradeSummaryForMonthView !== undefined &&
             yearTradeSummaryForYearView !== undefined
         ) {
             setIsDataLoaded(true);
         }
-    }, [monthTradeSummaryForMonthView, yearTradeSummaryForYearView]);
+    }, [listOfTrades, monthTradeSummaryForMonthView, yearTradeSummaryForYearView]);
 
     const yearViewTotal = yearTradeSummaryForYearView[yearView ?? currentYear];
 
@@ -122,7 +126,7 @@ export default function CalendarLayout({ children }: { children: ReactNode }) {
 
     if (!isDataLoaded) {
         return (
-            <div className="flex h-full min-h-[360px] items-center justify-center">
+            <div role="status" aria-label="Loading calendar" className="flex h-full min-h-[360px] items-center justify-center">
                 <div className="running-algorithm">
                     <span className="dot"></span>
                     <span className="dot"></span>
@@ -132,14 +136,14 @@ export default function CalendarLayout({ children }: { children: ReactNode }) {
         );
     }
 
+    const activeTotal = calendarView === "Month" ? monthViewTotal : yearViewTotal;
+
     return (
         <div className="flex h-full min-h-0 flex-col">
             <div
                 className={`flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-3 py-3 md:px-6 ${calendarView === "Month" ? "max-md:flex-col" : ""}`}>
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 md:gap-5">
-                    <div
-                        className={`flex min-w-0 flex-wrap items-center gap-2.5 ${calendarView === "Year" ? "max-md:hidden" : ""
-                            }`}>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                         <Sheet
                             open={!!isDialogOpen["any"]}
                             onOpenChange={(open) =>
@@ -154,7 +158,12 @@ export default function CalendarLayout({ children }: { children: ReactNode }) {
                                 <CustomButton isBlack>New</CustomButton>
                             </SheetTrigger>
                             <SheetContent>
-                                <TradeDialog day={undefined} />
+                                <TradeDialog
+                                    day={undefined}
+                                    onRequestClose={() =>
+                                        dispatch(setIsDialogOpen({ key: "any", value: false }))
+                                    }
+                                />
                             </SheetContent>
                         </Sheet>
                         <CustomButton
@@ -171,7 +180,7 @@ export default function CalendarLayout({ children }: { children: ReactNode }) {
                                     : handlePrevYear
                             }
                             aria-label={calendarView === "Month" ? "Previous month" : "Previous year"}>
-                            <MdOutlineKeyboardArrowLeft className="text-[1.3rem]" />
+                            <MdOutlineKeyboardArrowLeft className="text-[1.3rem]" aria-hidden="true" />
                         </CustomButton>
                         <CustomButton
                             isBlack={false}
@@ -181,49 +190,50 @@ export default function CalendarLayout({ children }: { children: ReactNode }) {
                                     : handleNextYear
                             }
                             aria-label={calendarView === "Month" ? "Next month" : "Next year"}>
-                            <MdOutlineKeyboardArrowRight className="text-[1.3rem]" />
+                            <MdOutlineKeyboardArrowRight className="text-[1.3rem]" aria-hidden="true" />
                         </CustomButton>
                     </div>
                     <div>
-                        {calendarView === "Month" ? (
-                            <p className="text-center md:text-start">{`${months[month ?? currentMonth]
-                                } ${year ?? currentYear}`}</p>
-                        ) : (
-                            <p>{yearView ?? currentYear}</p>
-                        )}
+                        <h1 className="text-xl md:text-2xl font-semibold tracking-tight text-zinc-900 text-center md:text-start">
+                            {calendarView === "Month"
+                                ? `${months[month ?? currentMonth]} ${year ?? currentYear}`
+                                : `${yearView ?? currentYear}`}
+                        </h1>
                     </div>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 md:gap-5">
                     <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-600">
-                        {calendarView === "Month" ? (
-                            <p>
-                                Realized P&amp;L:{" "}
-                                {monthViewTotal !== undefined
-                                    ? `${monthViewTotal >= 0 ? "+" : ""}${Number(monthViewTotal).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                                    : "0.00"}
-                            </p>
-                        ) : (
-                            <p>
-                                Realized P&amp;L:{" "}
-                                {yearViewTotal !== undefined
-                                    ? `${yearViewTotal >= 0 ? "+" : ""}${Number(yearViewTotal).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                                    : "0.00"}
-                            </p>
-                        )}
+                        <span>Realized P&amp;L: </span>
+                        <span
+                            className={`font-mono font-semibold tabular-nums ${
+                                activeTotal !== undefined && activeTotal > 0
+                                    ? "text-emerald-700"
+                                    : activeTotal !== undefined && activeTotal < 0
+                                    ? "text-rose-700"
+                                    : "text-zinc-700"
+                            }`}
+                        >
+                            {activeTotal !== undefined
+                                ? `${activeTotal > 0 ? "+$" : activeTotal < 0 ? "-$" : "$"}${Math.abs(Number(activeTotal)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                : "$0.00"}
+                        </span>
                     </div>
                     <Select
                         value={calendarView}
                         onValueChange={(value) => {
                             dispatch(setCalendarType(value));
-                            dispatch(
-                                setMonthView({
-                                    month: currentMonth,
-                                    year: currentYear,
-                                })
-                            );
-                            dispatch(setYearView(currentYear));
+                            if (value === "Year") {
+                                dispatch(setYearView(year ?? currentYear));
+                            } else {
+                                dispatch(
+                                    setMonthView({
+                                        month: month ?? currentMonth,
+                                        year: yearView ?? year ?? currentYear,
+                                    })
+                                );
+                            }
                         }}>
-                        <SelectTrigger className="w-[100px]">
+                        <SelectTrigger aria-label="Calendar view" className="w-[100px]">
                             <SelectValue placeholder="Month" />
                         </SelectTrigger>
                         <SelectContent>

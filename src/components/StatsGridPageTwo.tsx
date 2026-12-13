@@ -1,10 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import React, { useMemo } from "react";
 import {
-    PieChart,
-    Pie,
-    Cell,
     BarChart,
     Bar,
     XAxis,
@@ -12,358 +9,388 @@ import {
     CartesianGrid,
     Tooltip,
     ResponsiveContainer,
+    Cell,
+    ReferenceLine,
 } from "recharts";
-import { PieChart as PieIcon, TrendingUp, CalendarDays } from "lucide-react";
 
+interface PerformanceRow { symbol: string; gains: number; losses: number; net: number; count: number }
 interface StatsGridPageTwoProps {
-    start?: string | undefined;
-    end?: string | undefined;
+    start?: string;
+    end?: string;
     closedTradeCount?: number;
+    scopeLabel?: string;
     oterData: {
-        chartTwo: {
-            topTrades: {
-                id: number;
-                value: number;
-                label: string;
-            }[];
+        performance: {
+            gains: number;
+            losses: number;
+            net: number;
+            instruments: PerformanceRow[];
+            exits: { id: string; symbol: string; date: string; pnl: number }[];
+            weekdays: { day: string; gains: number; losses: number; net: number; count: number }[];
         };
-        chartThree: {
-            results: number[];
-            dates: string[];
-        };
-        chartFour: {
-            data: number[];
-            color: string;
-            label: string;
-        }[];
     };
 }
 
-const INSTRUMENT_COLORS = [
-    "#52525b", // Zinc
-    "#10b981", // Emerald
-    "#f59e0b", // Amber
-    "#a1a1aa", // Light zinc
-];
+function money(value: number) {
+    const rounded = Math.round(Math.abs(value) * 100) / 100;
+    return `${rounded === 0 ? "" : value < 0 ? "−" : "+"}$${rounded.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
-function formatSignedCurrency(value: number) {
-    return `${value >= 0 ? "+" : "-"}$${Math.abs(value).toLocaleString("en-US", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    })}`;
+function Money({ value }: { value: number }) {
+    return <span className={`font-mono tabular-nums font-medium ${value < 0 ? "text-rose-700" : value > 0 ? "text-emerald-700" : "text-zinc-600"}`}>{money(value)}</span>;
 }
 
 function formatAxisCurrency(value: number) {
-    return `${value < 0 ? "-" : ""}$${Math.abs(value).toLocaleString()}`;
+    const abs = Math.abs(value);
+    const sign = value < 0 ? "-" : "";
+    if (abs >= 1000) {
+        const k = abs / 1000;
+        return `${sign}$${Number.isInteger(k) ? k.toFixed(0) : k.toFixed(1)}k`;
+    }
+    return `${sign}$${abs.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 }
 
-export function StatsGridPageTwo({
-    start,
-    end,
-    closedTradeCount,
-    oterData,
-}: StatsGridPageTwoProps) {
-    const hasAccountRange =
-        start !== undefined &&
-        end !== undefined &&
-        Number.isFinite(Number(start)) &&
-        Number.isFinite(Number(end));
-    const accountChange = hasAccountRange ? Number(end) - Number(start) : undefined;
+function formatShortDate(dateStr: string) {
+    const parts = dateStr.split("-");
+    if (parts.length !== 3) return dateStr;
+    return `${parts[1]}/${parts[2]}/${parts[0].slice(2)}`;
+}
 
-    // 1. Prepare Donut Chart Data
-    const donutData = useMemo(() => {
-        const trades = oterData.chartTwo?.topTrades ?? [];
-        const total = trades.reduce((sum, item) => sum + (item.value || 0), 0);
-        return trades
-            .filter((item) => (item.value || 0) > 0)
-            .map((item, index) => ({
-                name: item.label,
-                value: item.value || 0,
-                percent: total > 0 ? ((item.value / total) * 100).toFixed(1) : "0",
-                color: INSTRUMENT_COLORS[index % INSTRUMENT_COLORS.length],
-            }));
-    }, [oterData.chartTwo]);
+function ExitAxisTick(props: { x?: number; y?: number; payload?: { value?: string } }) {
+    const { x = 0, y = 0, payload } = props;
+    const raw = payload?.value ?? "";
+    const [symbol, date] = raw.split("|");
+    return (
+        <g transform={`translate(${x},${y})`}>
+            <text x={0} y={0} dy={12} textAnchor="middle" fill="#27272a" fontSize={11} fontWeight={600}>
+                {symbol || "Unknown"}
+            </text>
+            {date && (
+                <text x={0} y={0} dy={25} textAnchor="middle" fill="#71717a" fontSize={10}>
+                    {formatShortDate(date)}
+                </text>
+            )}
+        </g>
+    );
+}
 
-    // 2. Prepare the ten largest closed-trade results by absolute P&L.
-    const topTradesData = useMemo(() => {
-        const results = oterData.chartThree?.results ?? [];
-        const dates = oterData.chartThree?.dates ?? [];
-        return results
-            .map((result, idx) => ({
-                date: dates[idx] || `Trade #${idx + 1}`,
-                pnl: result,
-            }))
-            .sort((a, b) => Math.abs(b.pnl) - Math.abs(a.pnl))
-            .slice(0, 10);
-    }, [oterData.chartThree]);
+function InstrumentTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: PerformanceRow }> }) {
+    if (!active || !payload?.length) return null;
+    const row = payload[0].payload;
+    return (
+        <div className="min-w-[190px] rounded-xl border border-zinc-200 bg-white p-3 text-xs shadow-lg">
+            <div className="flex items-center justify-between gap-3 border-b border-zinc-100 pb-1.5">
+                <span className="font-semibold text-zinc-900">{row.symbol}</span>
+                <span className="text-zinc-500">{row.count} {row.count === 1 ? "exit" : "exits"}</span>
+            </div>
+            <div className="mt-2 flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-4">
+                    <span className="text-zinc-500">Total gains</span>
+                    <Money value={row.gains} />
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                    <span className="text-zinc-500">Total losses</span>
+                    <Money value={row.losses} />
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-4 border-t border-zinc-100 pt-1.5">
+                    <span className="font-medium text-zinc-700">Net P&amp;L</span>
+                    <Money value={row.net} />
+                </div>
+            </div>
+        </div>
+    );
+}
 
-    // 3. Prepare trade counts by day of week.
-    const weekdayData = useMemo(() => {
-        const series = oterData.chartFour ?? [];
-        const dayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function ExitTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: { symbol: string; date: string; pnl: number } }> }) {
+    if (!active || !payload?.length) return null;
+    const item = payload[0].payload;
+    return (
+        <div className="min-w-[180px] rounded-xl border border-zinc-200 bg-white p-3 text-xs shadow-lg">
+            <div className="flex items-center justify-between gap-3 border-b border-zinc-100 pb-1.5">
+                <span className="font-semibold text-zinc-900">{item.symbol || "Unknown"}</span>
+                <span className="font-mono text-zinc-500">{item.date}</span>
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-4">
+                <span className="text-zinc-500">Realized P&amp;L</span>
+                <Money value={item.pnl} />
+            </div>
+        </div>
+    );
+}
 
-        return dayLabels.map((day, dayIdx) => {
-            const entry: Record<string, string | number> = { day };
-            series.forEach((s) => {
-                const mondayFirstIndex = dayIdx === 0 ? 6 : dayIdx - 1;
-                entry[s.label] = s.data?.[mondayFirstIndex] ?? 0;
-            });
-            return entry;
-        });
-    }, [oterData.chartFour]);
+function WeekdayTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: { day: string; gains: number; losses: number; net: number; count: number } }> }) {
+    if (!active || !payload?.length) return null;
+    const row = payload[0].payload;
+    return (
+        <div className="min-w-[190px] rounded-xl border border-zinc-200 bg-white p-3 text-xs shadow-lg">
+            <div className="flex items-center justify-between gap-3 border-b border-zinc-100 pb-1.5">
+                <span className="font-semibold text-zinc-900">{row.day}</span>
+                <span className="text-zinc-500">{row.count} {row.count === 1 ? "exit" : "exits"}</span>
+            </div>
+            <div className="mt-2 flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-4">
+                    <span className="text-zinc-500">Total gains</span>
+                    <Money value={row.gains} />
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                    <span className="text-zinc-500">Total losses</span>
+                    <Money value={row.losses} />
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-4 border-t border-zinc-100 pt-1.5">
+                    <span className="font-medium text-zinc-700">Net P&amp;L</span>
+                    <Money value={row.net} />
+                </div>
+            </div>
+        </div>
+    );
+}
 
-    const weekdaySeries = oterData.chartFour ?? [];
+export function StatsGridPageTwo({ scopeLabel = "Current trade filter", oterData }: StatsGridPageTwoProps) {
+    const { gains, losses, net, instruments, exits, weekdays } = oterData.performance;
+    const count = instruments.reduce((sum, item) => sum + item.count, 0);
+    const absLosses = Math.abs(losses);
+    const grossVolume = gains + absLosses;
+    const gainShare = grossVolume > 0 ? (gains / grossVolume) * 100 : 0;
+    const lossShare = grossVolume > 0 ? (absLosses / grossVolume) * 100 : 0;
+
+    const exitChartData = useMemo(
+        () =>
+            exits.map((item, idx) => ({
+                ...item,
+                symbol: item.symbol || "Unknown",
+                axisLabel: `${item.symbol || "Unknown"}|${item.date}|${idx}`,
+            })),
+        [exits]
+    );
+
+    const instrumentChartData = useMemo(
+        () =>
+            instruments.map((item) => ({
+                ...item,
+                rightAxisKey: `${item.symbol}|${item.net}`,
+            })),
+        [instruments]
+    );
+
+    const instrumentChartHeight = Math.max(320, instruments.length * 25);
 
     return (
-        <div className="flex min-w-0 flex-col gap-4 w-full">
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs text-zinc-500">
-                <span>
-                    Scope <span className="font-medium text-zinc-800">Current trade filter</span>
-                </span>
-                {accountChange !== undefined && (
-                    <span>
-                        Account change{" "}
-                        <span className={`font-mono font-semibold tabular-nums ${accountChange >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
-                            {formatSignedCurrency(accountChange)}
-                        </span>
-                    </span>
-                )}
-                <span>
-                    Closed trades{" "}
-                    <span className="font-mono font-semibold text-zinc-800 tabular-nums">
-                        {closedTradeCount ?? oterData.chartThree?.results.length ?? 0}
-                    </span>
-                </span>
+        <div className="flex min-w-0 flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+                <span>Realized P&amp;L · {scopeLabel}</span>
+                <span>·</span>
+                <span>{count} exit {count === 1 ? "event" : "events"}</span>
+                <span>·</span>
+                <span>Includes partial and final exits</span>
             </div>
 
-            <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12 xl:grid-rows-[minmax(0,1fr)_minmax(0,1fr)]">
-            {/* 1. Instruments Popularity Donut */}
-            <div className="flex min-h-[360px] min-w-0 flex-col overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-xs xl:col-span-4 xl:row-span-1 xl:min-h-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-zinc-100 bg-zinc-50/50">
-                    <div className="flex items-center gap-2">
-                        <PieIcon className="w-4 h-4 text-zinc-500" />
-                        <h3 className="text-sm font-semibold text-zinc-800">
-                            Most traded instruments
-                        </h3>
-                    </div>
-                    <span className="text-[11px] text-zinc-500">
-                        Share of trade count
-                    </span>
-                </div>
-
-                <div className="flex min-h-0 flex-1 flex-col p-4">
-                    {/* Legend */}
-                    <div className="grid grid-cols-2 gap-2 mb-3">
-                        {donutData.map((item) => (
-                            <div
-                                key={item.name}
-                                className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-zinc-100 bg-zinc-50 p-2"
-                            >
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <span
-                                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                                        style={{ backgroundColor: item.color }}
-                                    />
-                                    <span className="truncate text-xs font-medium text-zinc-700">
-                                        {item.name}
-                                    </span>
-                                </div>
-                                <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-zinc-500">
-                                    {item.value} <span className="text-[10px] font-normal text-zinc-400">({item.percent}%)</span>
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Donut Chart Container */}
-                    <div className="relative min-h-[190px] flex-1 w-full min-w-0">
-                        {donutData.length === 0 ? (
-                            <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-zinc-200 text-xs text-zinc-500">
-                                No trades in this scope
-                            </div>
-                        ) : (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie
-                                        data={donutData}
-                                        cx="50%"
-                                        cy="50%"
-                                        innerRadius="48%"
-                                        outerRadius="72%"
-                                        paddingAngle={3}
-                                        dataKey="value"
-                                    >
-                                        {donutData.map((entry, index) => (
-                                            <Cell
-                                                key={`cell-${index}`}
-                                                fill={entry.color}
-                                                stroke="#ffffff"
-                                                strokeWidth={2}
-                                            />
-                                        ))}
-                                    </Pie>
-                                    <Tooltip
-                                        formatter={(value: string | number, name: string) => [
-                                            `${value} trades`,
-                                            name,
-                                        ]}
-                                        contentStyle={{
-                                            backgroundColor: "#18181b",
-                                            borderRadius: "8px",
-                                            border: "none",
-                                            color: "#ffffff",
-                                            fontSize: "12px",
-                                            padding: "8px 12px",
-                                        }}
-                                        itemStyle={{ color: "#ffffff" }}
-                                    />
-                                </PieChart>
-                            </ResponsiveContainer>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {/* 2. Largest closed-trade P&L results */}
-            <div className="flex min-h-[360px] min-w-0 flex-col overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-xs xl:col-span-8 xl:row-span-1 xl:min-h-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-zinc-100 bg-zinc-50/50">
-                    <div className="flex items-center gap-2">
-                        <TrendingUp className="w-4 h-4 text-emerald-600" />
-                        <h3 className="text-sm font-semibold text-zinc-800">
-                            Largest P&amp;L results (top 10)
-                        </h3>
-                    </div>
-                    <span className="text-[11px] text-zinc-500">
-                        Realized P&amp;L
-                    </span>
-                </div>
-
-                <div className="min-h-[240px] flex-1 w-full min-w-0 p-4">
-                    {topTradesData.length === 0 ? (
-                        <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-zinc-200 text-xs text-zinc-500">
-                            No closed trades in this scope
+            <div className="rounded-lg border border-zinc-200 bg-white p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-4">
+                    <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+                        <div>
+                            <span className="text-xs text-zinc-500">Total gains </span>
+                            <span className="text-sm"><Money value={gains} /></span>
                         </div>
-                    ) : (
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={topTradesData} margin={{ top: 10, right: 10, left: 4, bottom: 20 }}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
-                                <XAxis
-                                    dataKey="date"
-                                    tickLine={false}
-                                    axisLine={{ stroke: "#e4e4e7" }}
-                                    tick={{ fill: "#71717a", fontSize: 11, fontFamily: "monospace" }}
-                                />
-                                <YAxis
-                                    tickLine={false}
-                                    axisLine={{ stroke: "#e4e4e7" }}
-                                    tick={{ fill: "#71717a", fontSize: 11, fontFamily: "monospace" }}
-                                    tickFormatter={formatAxisCurrency}
-                                />
-                                <Tooltip
-                                    formatter={(val: string | number) => [
-                                        formatSignedCurrency(Number(val)),
-                                        "Realized P&L",
-                                    ]}
-                                    labelFormatter={(label) => `Closed: ${label}`}
-                                    contentStyle={{
-                                        backgroundColor: "#18181b",
-                                        borderRadius: "8px",
-                                        border: "none",
-                                        color: "#ffffff",
-                                        fontSize: "12px",
-                                        padding: "8px 12px",
-                                    }}
-                                />
-                                <Bar
-                                    dataKey="pnl"
-                                    radius={[4, 4, 0, 0]}
-                                    maxBarSize={48}
-                                >
-                                    {topTradesData.map((trade, index) => (
-                                        <Cell
-                                            key={`${trade.date}-${index}`}
-                                            fill={trade.pnl >= 0 ? "#10b981" : "#f43f5e"}
-                                        />
-                                    ))}
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                    )}
+                        <div>
+                            <span className="text-xs text-zinc-500">Total losses </span>
+                            <span className="text-sm"><Money value={losses} /></span>
+                        </div>
+                    </div>
+                    <div>
+                        <span className="text-xs text-zinc-500">Net realized P&amp;L </span>
+                        <span className="text-base"><Money value={net} /></span>
+                    </div>
+                </div>
+                <div className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-100" aria-label="Gross gains versus gross losses ratio">
+                    <div
+                        className="h-full bg-emerald-500 transition-all duration-300"
+                        style={{ width: `${gainShare}%` }}
+                    />
+                    <div
+                        className="h-full bg-rose-500 transition-all duration-300"
+                        style={{ width: `${lossShare}%` }}
+                    />
                 </div>
             </div>
 
-            {/* 3. Closed trade count by day of week */}
-            <div className="flex min-h-[340px] min-w-0 flex-col overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-xs xl:col-span-12 xl:row-span-1 xl:min-h-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-zinc-100 bg-zinc-50/50">
-                    <div className="flex items-center gap-2">
-                        <CalendarDays className="w-4 h-4 text-zinc-500" />
-                        <h3 className="text-sm font-semibold text-zinc-800">
-                            Closed trades by weekday
-                        </h3>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        {weekdaySeries.map((s, idx) => (
-                            <div key={s.label} className="flex items-center gap-1.5">
-                                <span
-                                    className="w-2.5 h-2.5 rounded-full"
-                                    style={{
-                                        backgroundColor:
-                                            INSTRUMENT_COLORS[idx % INSTRUMENT_COLORS.length],
-                                    }}
-                                />
-                                <span className="text-[11px] font-medium text-zinc-600">
-                                    {s.label}
-                                </span>
+            {count === 0 ? (
+                <div className="rounded-lg border border-dashed border-zinc-200 bg-white px-4 py-12 text-center text-sm text-zinc-500">No realized exits in this period.</div>
+            ) : (
+                <>
+                    <div className="grid min-w-0 gap-4 xl:grid-cols-12">
+                        <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white xl:col-span-5">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-zinc-100 px-4 py-3">
+                                <div>
+                                    <h2 className="text-sm font-semibold text-zinc-900">Profit and loss by instrument</h2>
+                                    <p className="text-xs text-zinc-500">{instruments.length} {instruments.length === 1 ? "instrument" : "instruments"} · net P&amp;L attribution</p>
+                                </div>
+                                <div className="flex items-center gap-3 text-xs text-zinc-500">
+                                    <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />Gains</span>
+                                    <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-rose-600" aria-hidden="true" />Losses</span>
+                                </div>
                             </div>
-                        ))}
-                    </div>
-                </div>
+                            <div className="max-h-[460px] min-h-[320px] w-full overflow-y-auto px-3 py-3">
+                                <div style={{ height: `${instrumentChartHeight}px`, minHeight: "320px" }} className="w-full min-w-0">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <BarChart
+                                            data={instrumentChartData}
+                                            layout="vertical"
+                                            stackOffset="sign"
+                                            margin={{ top: 4, right: 8, left: 4, bottom: 4 }}
+                                        >
+                                            <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" horizontal={false} />
+                                            <XAxis
+                                                type="number"
+                                                stroke="#71717a"
+                                                fontSize={11}
+                                                tickLine={false}
+                                                axisLine={false}
+                                                tickFormatter={formatAxisCurrency}
+                                            />
+                                            <YAxis
+                                                yAxisId="left"
+                                                type="category"
+                                                dataKey="symbol"
+                                                width={74}
+                                                interval={0}
+                                                stroke="#3f3f46"
+                                                fontSize={11}
+                                                fontWeight={600}
+                                                tickLine={false}
+                                                axisLine={false}
+                                            />
+                                            <YAxis
+                                                yAxisId="right"
+                                                orientation="right"
+                                                type="category"
+                                                dataKey="rightAxisKey"
+                                                width={94}
+                                                interval={0}
+                                                tickLine={false}
+                                                axisLine={false}
+                                                tick={({ x = 0, y = 0, payload }: { x?: number; y?: number; payload?: { value?: string } }) => {
+                                                    const netVal = Number((payload?.value ?? "").split("|")[1] ?? 0);
+                                                    const fill = netVal < 0 ? "#be123c" : netVal > 0 ? "#047857" : "#52525b";
+                                                    return (
+                                                        <text x={x + 88} y={y} dy={4} textAnchor="end" fill={fill} fontSize={11} fontWeight={600} fontFamily="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace">
+                                                            {money(netVal)}
+                                                        </text>
+                                                    );
+                                                }}
+                                            />
+                                            <ReferenceLine yAxisId="left" x={0} stroke="#d4d4d8" strokeWidth={1} />
+                                            <Tooltip content={<InstrumentTooltip />} cursor={{ fill: "#f4f4f5", opacity: 0.6 }} />
+                                            <Bar yAxisId="left" dataKey="gains" stackId="inst" fill="#10b981" radius={[0, 4, 4, 0]} maxBarSize={14} />
+                                            <Bar yAxisId="left" dataKey="losses" stackId="inst" fill="#f43f5e" radius={[4, 0, 0, 4]} maxBarSize={14} />
+                                            <Bar yAxisId="right" dataKey="gains" stackId="inst-right" fill="transparent" maxBarSize={1} isAnimationActive={false} />
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+                        </section>
 
-                <div className="min-h-[220px] flex-1 w-full min-w-0 p-4">
-                    <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={weekdayData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
-                            <XAxis
-                                dataKey="day"
-                                tickLine={false}
-                                axisLine={{ stroke: "#e4e4e7" }}
-                                tick={{ fill: "#71717a", fontSize: 12, fontWeight: 500 }}
-                            />
-                            <YAxis
-                                tickLine={false}
-                                axisLine={{ stroke: "#e4e4e7" }}
-                                tick={{ fill: "#71717a", fontSize: 11, fontFamily: "monospace" }}
-                                allowDecimals={false}
-                            />
-                            <Tooltip
-                                formatter={(value: string | number, name: string) => [
-                                    `${value} closed ${Number(value) === 1 ? "trade" : "trades"}`,
-                                    name,
-                                ]}
-                                contentStyle={{
-                                    backgroundColor: "#18181b",
-                                    borderRadius: "8px",
-                                    border: "none",
-                                    color: "#ffffff",
-                                    fontSize: "12px",
-                                    padding: "8px 12px",
-                                }}
-                            />
-                            {weekdaySeries.map((s, idx) => (
-                                <Bar
-                                    key={s.label}
-                                    dataKey={s.label}
-                                    fill={INSTRUMENT_COLORS[idx % INSTRUMENT_COLORS.length]}
-                                    radius={[4, 4, 0, 0]}
-                                    maxBarSize={32}
-                                />
+                        <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white xl:col-span-7">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-zinc-100 px-4 py-3">
+                                <div>
+                                    <h2 className="text-sm font-semibold text-zinc-900">Largest individual exits</h2>
+                                    <p className="text-xs text-zinc-500">Up to 10 exits, ordered by absolute P&amp;L</p>
+                                </div>
+                                <span className="text-xs text-zinc-500">Realized P&amp;L per exit</span>
+                            </div>
+                            <div className="flex-1 min-h-[340px] w-full min-w-0 p-4">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart
+                                        data={exitChartData}
+                                        margin={{ top: 8, right: 12, left: 4, bottom: 20 }}
+                                    >
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
+                                        <XAxis
+                                            dataKey="axisLabel"
+                                            interval="preserveStartEnd"
+                                            tickLine={false}
+                                            axisLine={false}
+                                            tick={<ExitAxisTick />}
+                                        />
+                                        <YAxis
+                                            stroke="#71717a"
+                                            fontSize={11}
+                                            tickLine={false}
+                                            axisLine={false}
+                                            tickFormatter={formatAxisCurrency}
+                                        />
+                                        <ReferenceLine y={0} stroke="#d4d4d8" strokeWidth={1} />
+                                        <Tooltip content={<ExitTooltip />} cursor={{ fill: "#f4f4f5", opacity: 0.6 }} />
+                                        <Bar dataKey="pnl" radius={[4, 4, 4, 4]} maxBarSize={38}>
+                                            {exitChartData.map((entry, index) => (
+                                                <Cell
+                                                    key={`${entry.id}-${index}`}
+                                                    fill={entry.pnl >= 0 ? "#10b981" : "#f43f5e"}
+                                                />
+                                            ))}
+                                        </Bar>
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </section>
+                    </div>
+
+                    <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-zinc-100 px-4 py-3">
+                            <div>
+                                <h2 className="text-sm font-semibold text-zinc-900">Profit and loss by weekday</h2>
+                                <p className="text-xs text-zinc-500">Based on exit dates · {scopeLabel}</p>
+                            </div>
+                            <div className="flex items-center gap-4 text-xs text-zinc-500">
+                                <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />Gains</span>
+                                <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-rose-600" aria-hidden="true" />Losses</span>
+                            </div>
+                        </div>
+                        <div className="h-[240px] min-h-[220px] w-full min-w-0 p-4">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart
+                                    data={weekdays}
+                                    stackOffset="sign"
+                                    margin={{ top: 8, right: 12, left: 4, bottom: 0 }}
+                                >
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#f4f4f5" vertical={false} />
+                                    <XAxis
+                                        dataKey="day"
+                                        stroke="#52525b"
+                                        fontSize={11}
+                                        fontWeight={600}
+                                        tickLine={false}
+                                        axisLine={false}
+                                    />
+                                    <YAxis
+                                        stroke="#71717a"
+                                        fontSize={11}
+                                        tickLine={false}
+                                        axisLine={false}
+                                        tickFormatter={formatAxisCurrency}
+                                    />
+                                    <ReferenceLine y={0} stroke="#d4d4d8" strokeWidth={1} />
+                                    <Tooltip content={<WeekdayTooltip />} cursor={{ fill: "#f4f4f5", opacity: 0.6 }} />
+                                    <Bar dataKey="gains" stackId="weekday" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={42} />
+                                    <Bar dataKey="losses" stackId="weekday" fill="#f43f5e" radius={[0, 0, 4, 4]} maxBarSize={42} />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-x divide-y lg:divide-y-0 divide-zinc-100 border-t border-zinc-100 bg-zinc-50/50 text-xs">
+                            {weekdays.map((row) => (
+                                <div key={row.day} className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
+                                    <div className="flex items-center justify-between gap-1">
+                                        <span className="font-medium text-zinc-700">{row.day}</span>
+                                        <span className="text-xs text-zinc-500">{row.count} {row.count === 1 ? "exit" : "exits"}</span>
+                                    </div>
+                                    <div className="text-xs">
+                                        <Money value={row.net} />
+                                    </div>
+                                </div>
                             ))}
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
-            </div>
-            </div>
+                        </div>
+                    </section>
+                </>
+            )}
         </div>
     );
 }

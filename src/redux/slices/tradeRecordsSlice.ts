@@ -29,11 +29,10 @@ const tradeRecordsSlice = createSlice({
     initialState,
     reducers: {
         setListOfTrades: (state, action) => {
-            // Normalize incoming trades from server to avoid Number(undefined) -> NaN on frontend
+            // Preserve unknown P&L so calendar/statistics do not invent break-even closes.
             state.listOfTrades = (action.payload ?? []).map((trade: Trades) => ({
                 ...trade,
-                // Ensure result is at least an empty string (Number("") -> 0), never undefined
-                result: trade.result === null ? 0 : trade.result,
+                result: trade.result ?? undefined,
             }));
         },
         updateListOfTrades: (state, action) => {

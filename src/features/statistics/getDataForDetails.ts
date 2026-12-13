@@ -4,7 +4,6 @@ import {
     AnalyticsRange,
     AnalyticsClose,
     getAnalyticsCloses,
-    scopeTradesToAnalyticsRange,
 } from "./getDataForSummary";
 
 export const getOtherDataForGridPageTwo = (
@@ -12,9 +11,42 @@ export const getOtherDataForGridPageTwo = (
     capital: string | undefined,
     range?: AnalyticsRange
 ) => {
-    const scopedTrades = scopeTradesToAnalyticsRange(trades, range);
-    if (!capital || scopedTrades.length === 0) {
+    const analyticsCloses = getAnalyticsCloses(trades, range);
+    const instrumentMap = new Map<string, { symbol: string; gains: number; losses: number; net: number; count: number }>();
+    const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => ({ day, gains: 0, losses: 0, net: 0, count: 0 }));
+    let gains = 0;
+    let losses = 0;
+    for (const close of analyticsCloses) {
+        const symbol = close.symbolName?.trim().toUpperCase() || "Unknown";
+        const item = instrumentMap.get(symbol) ?? { symbol, gains: 0, losses: 0, net: 0, count: 0 };
+        const profit = Math.max(close.result, 0);
+        const loss = Math.min(close.result, 0);
+        gains += profit;
+        losses += loss;
+        item.gains += profit;
+        item.losses += loss;
+        item.net += close.result;
+        item.count++;
+        instrumentMap.set(symbol, item);
+        const datePart = close.date.split("T")[0];
+        const [year, month, day] = datePart.split("-").map(Number);
+        const weekday = weekdays[new Date(year, month - 1, day).getDay()];
+        if (weekday) {
+            weekday.gains += profit;
+            weekday.losses += loss;
+            weekday.net += close.result;
+            weekday.count++;
+        }
+    }
+    const performance = {
+        gains, losses, net: gains + losses,
+        instruments: [...instrumentMap.values()].sort((a, b) => Math.abs(b.net) - Math.abs(a.net) || a.symbol.localeCompare(b.symbol)),
+        exits: [...analyticsCloses].sort((a, b) => Math.abs(b.result) - Math.abs(a.result)).slice(0, 10).map((close) => ({ id: close.id, symbol: close.symbolName, date: close.date.split("T")[0], pnl: close.result })),
+        weekdays,
+    };
+    if (analyticsCloses.length === 0) {
         return {
+            performance,
             chartOne: {
                 capitalChanges: [],
                 dateLabels: [],
@@ -31,9 +63,8 @@ export const getOtherDataForGridPageTwo = (
         };
     }
     const [capitalChanges, dateLabels, sp500Alternative] =
-        helperFunctionSP500vsYourReturns(scopedTrades, capital);
+        helperFunctionSP500vsYourReturns(trades, capital, range);
 
-    const analyticsCloses = getAnalyticsCloses(trades, range);
     const topTrades = getTopTrades(analyticsCloses);
 
     const topTenTrades = [...analyticsCloses]
@@ -54,6 +85,7 @@ export const getOtherDataForGridPageTwo = (
     );
 
     return {
+        performance,
         chartOne: {
             capitalChanges,
             dateLabels,

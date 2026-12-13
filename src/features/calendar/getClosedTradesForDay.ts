@@ -1,5 +1,6 @@
 import { Trades } from "@/types";
 import dayjs from "dayjs";
+import { getCloseEventResult, parseRealizedResult } from "./realizedResult";
 
 export type CalendarEventType = "open" | "add" | "reduce" | "close";
 
@@ -33,7 +34,31 @@ export function getCalendarEventsForDay(
         if (trade.openDate) {
             const openDayKey = dayjs(trade.openDate).format("DD-MM-YYYY");
             if (openDayKey === dayKey) {
-                const initQty = trade.openOtherDetails?.initialQty || trade.quantity;
+                const rawInitQty = Number(trade.openOtherDetails?.initialQty);
+                const rawRemainingQty = Number(trade.quantity);
+                const rawSoldQty = Number(trade.quantitySold);
+                let initQty: string | number | undefined = trade.quantity;
+
+                if (Number.isFinite(rawInitQty) && rawInitQty > 0) {
+                    initQty = trade.openOtherDetails!.initialQty;
+                } else if (Number.isFinite(rawRemainingQty) && rawRemainingQty > 0) {
+                    initQty = trade.quantity;
+                } else if (trade.closeEvents && trade.closeEvents.length > 0) {
+                    const remaining = Number.isFinite(rawRemainingQty) ? rawRemainingQty : 0;
+                    const eventDelta = trade.closeEvents.reduce((sum, ev) => {
+                        const delta = ev.quantityChange !== undefined
+                            ? Number(ev.quantityChange)
+                            : ev.quantitySold !== undefined
+                            ? -Math.abs(Number(ev.quantitySold))
+                            : 0;
+                        return sum + (Number.isFinite(delta) ? delta : 0);
+                    }, 0);
+                    const recovered = remaining - eventDelta;
+                    initQty = recovered > 0 ? recovered : (Number.isFinite(rawSoldQty) && rawSoldQty > 0 ? trade.quantitySold : trade.quantity);
+                } else if (Number.isFinite(rawSoldQty) && rawSoldQty > 0) {
+                    initQty = trade.quantitySold;
+                }
+
                 const initPrice = trade.openOtherDetails?.initialEntryPrice || trade.entryPrice;
                 items.push({
                     id: `open-${trade.id}`,
@@ -81,7 +106,7 @@ export function getCalendarEventsForDay(
                         quantity: evQty,
                         entryPrice: trade.entryPrice,
                         price: evPrice,
-                        result: event.result,
+                        result: getCloseEventResult(event),
                         time: event.time || "00:00",
                         isPartialClose: detType === "reduce",
                         originalTrade: trade,
@@ -92,8 +117,8 @@ export function getCalendarEventsForDay(
             // 3. Legacy Final Close (without closeEvents array)
             const closeDayKey = dayjs(trade.closeDate).format("DD-MM-YYYY");
             if (closeDayKey === dayKey) {
-                const numericResult = Number(trade.result);
-                if (Number.isFinite(numericResult)) {
+                const numericResult = parseRealizedResult(trade.result);
+                if (numericResult !== undefined) {
                     items.push({
                         id: `close-${trade.id}`,
                         tradeId: trade.id,

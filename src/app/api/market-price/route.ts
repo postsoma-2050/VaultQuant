@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { validMarketPrice } from "@/features/ai/buildAIContext";
 
 // ---------------------------------------------------------------------------
 // In-memory price cache — simple Map, keyed by symbol, with 60s TTL.
@@ -49,7 +50,7 @@ async function fetchYahooPrice(symbol: string): Promise<number | null> {
         // Prefer regularMarketPrice from the meta object (most reliable)
         const meta = json?.chart?.result?.[0]?.meta;
         if (meta?.regularMarketPrice != null) {
-            return Number(meta.regularMarketPrice);
+            return validMarketPrice(meta.regularMarketPrice);
         }
         return null;
     } catch {

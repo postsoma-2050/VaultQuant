@@ -20,28 +20,47 @@ export function StarRating({ maxRating = 5, setValue, rating: initialRating = 0 
     }, [initialRating]);
 
     return (
-        <div id="rating" className="flex">
+        <div id="rating" role="group" aria-label="Trade rating" className="flex items-center gap-2">
             {[...Array(maxRating)].map((_, index) => {
                 const ratingValue = index + 1;
+                const isActive = ratingValue <= (hover || rating);
+                const isSelected = rating === ratingValue;
                 return (
-                    <div
+                    <button
                         key={ratingValue}
-                        className="pr-4 cursor-pointer"
+                        type="button"
+                        aria-label={`Rate ${ratingValue} out of ${maxRating} stars${isSelected ? " (click to clear)" : ""}`}
+                        aria-pressed={isSelected}
+                        className="p-1.5 rounded-md cursor-pointer hover:bg-zinc-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
                         onMouseEnter={() => setHover(ratingValue)}
                         onMouseLeave={() => setHover(0)}
                         onClick={() => {
-                            setRating(ratingValue);
-                            setValue("rating", ratingValue);
+                            const nextRating = rating === ratingValue ? 0 : ratingValue;
+                            setRating(nextRating);
+                            setValue("rating", nextRating, { shouldDirty: true });
                         }}>
                         <Star
-                            className={`h-5 w-5 ${ratingValue <= (hover || rating)
-                                ? "fill-yellow-400 text-yellow-400"
-                                : "text-gray-300"
+                            aria-hidden="true"
+                            className={`h-5 w-5 ${isActive
+                                ? "fill-amber-400 text-amber-500"
+                                : "text-zinc-300"
                                 }`}
                         />
-                    </div>
+                    </button>
                 );
             })}
+            {rating > 0 && (
+                <button
+                    type="button"
+                    onClick={() => {
+                        setRating(0);
+                        setValue("rating", 0, { shouldDirty: true });
+                    }}
+                    className="ml-1 text-xs text-zinc-500 hover:text-zinc-800 underline"
+                >
+                    Clear
+                </button>
+            )}
         </div>
     );
 }

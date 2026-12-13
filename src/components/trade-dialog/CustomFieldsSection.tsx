@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useId } from "react";
 import { UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 import { Plus, X, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { newTradeFormSchema } from "@/zodSchema/schema";
 import { Button } from "../ui/button";
@@ -29,10 +30,12 @@ export const CustomFieldsSection = ({
     userFieldNames,
     onFieldNamesChange
 }: CustomFieldsSectionProps) => {
+    const baseId = useId();
     const [isExpanded, setIsExpanded] = useState(false);
     const [newFieldName, setNewFieldName] = useState("");
     const [isAdding, setIsAdding] = useState(false);
     const [isRemoving, setIsRemoving] = useState<string | null>(null);
+    const [confirmRemoveField, setConfirmRemoveField] = useState<string | null>(null);
 
     const { watch, setValue } = form;
     const otherDetails = watch(fieldKey) || {};
@@ -40,25 +43,30 @@ export const CustomFieldsSection = ({
     // Determine field type from fieldKey
     const fieldType = fieldKey === "openOtherDetails" ? "open" : "close";
 
-    // Merge user field names with existing trade values
-    const allFieldNames = [...new Set([...userFieldNames, ...Object.keys(otherDetails)])];
+    // Filter out internal system tracking keys from user-editable custom fields
+    const INTERNAL_KEYS = new Set(["initialQty", "initialEntryPrice"]);
+    const allFieldNames = [
+        ...new Set([...userFieldNames, ...Object.keys(otherDetails)]),
+    ].filter((name) => !INTERNAL_KEYS.has(name));
 
     const handleAddField = async () => {
         const trimmedName = newFieldName.trim();
-        if (!trimmedName) return;
+        if (!trimmedName || isAdding) return;
         
-        // Check if field already exists
+        if (INTERNAL_KEYS.has(trimmedName)) {
+            toast.error(`"${trimmedName}" is reserved for system tracking.`);
+            return;
+        }
         if (allFieldNames.includes(trimmedName)) {
+            toast.info(`Custom field "${trimmedName}" already exists.`);
             setNewFieldName("");
             return;
         }
 
         setIsAdding(true);
         try {
-            // Add to user settings
             const result = await addCustomFieldName(fieldType, trimmedName);
             if (result.success) {
-                // Add to form with empty value
                 setValue(fieldKey, {
                     ...otherDetails,
                     [trimmedName]: "",
@@ -66,29 +74,33 @@ export const CustomFieldsSection = ({
                 
                 setNewFieldName("");
                 onFieldNamesChange?.();
+            } else {
+                toast.error("Failed to add custom field.");
             }
-        } catch (error) {
-            console.error("Failed to add field:", error);
+        } catch {
+            toast.error("Failed to add custom field.");
         } finally {
             setIsAdding(false);
         }
     };
 
     const handleRemoveField = async (fieldName: string) => {
+        if (isRemoving) return;
         setIsRemoving(fieldName);
         try {
-            // Remove from user settings
             const result = await removeCustomFieldName(fieldType, fieldName);
             if (result.success) {
-                // Remove from form values using Object.entries filter
                 const rest = Object.fromEntries(
                     Object.entries(otherDetails).filter(([key]) => key !== fieldName)
                 );
                 setValue(fieldKey, rest, { shouldDirty: true });
+                setConfirmRemoveField(null);
                 onFieldNamesChange?.();
+            } else {
+                toast.error(`Failed to remove "${fieldName}".`);
             }
-        } catch (error) {
-            console.error("Failed to remove field:", error);
+        } catch {
+            toast.error(`Failed to remove "${fieldName}".`);
         } finally {
             setIsRemoving(null);
         }
@@ -106,6 +118,7 @@ export const CustomFieldsSection = ({
             {/* Header - clickable to expand/collapse */}
             <button
                 type="button"
+                aria-expanded={isExpanded}
                 onClick={() => setIsExpanded(!isExpanded)}
                 className="w-full flex items-center justify-between px-4 py-3 bg-zinc-50 hover:bg-zinc-100 transition-colors"
             >
@@ -114,15 +127,15 @@ export const CustomFieldsSection = ({
                         {title}
                     </span>
                     {allFieldNames.length > 0 && (
-                        <span className="bg-primary text-white text-xs px-2 py-0.5 rounded-full">
+                        <span className="bg-zinc-900 text-white text-xs font-mono tabular-nums px-2 py-0.5 rounded-full">
                             {allFieldNames.length}
                         </span>
                     )}
                 </div>
                 {isExpanded ? (
-                    <ChevronUp className="h-4 w-4 text-zinc-500" />
+                    <ChevronUp className="h-4 w-4 text-zinc-500" aria-hidden="true" />
                 ) : (
-                    <ChevronDown className="h-4 w-4 text-zinc-500" />
+                    <ChevronDown className="h-4 w-4 text-zinc-500" aria-hidden="true" />
                 )}
             </button>
 
@@ -132,47 +145,76 @@ export const CustomFieldsSection = ({
                     {/* Existing fields */}
                     {allFieldNames.length > 0 && (
                         <div className="space-y-2">
-                            {allFieldNames.map((fieldName) => (
-                                <div key={fieldName} className="flex items-center gap-2">
-                                    <div className="flex-1 flex gap-2 items-center">
-                                        <Label className="w-1/3 text-sm text-zinc-600 truncate">
-                                            {fieldName}:
-                                        </Label>
-                                        <div className="w-2/3">
-                                            <Input
-                                                value={otherDetails[fieldName] || ""}
-                                                onChange={(e) => handleUpdateFieldValue(fieldName, e.target.value)}
-                                                placeholder="Enter value"
-                                                className="text-sm"
-                                            />
+                            {allFieldNames.map((fieldName, idx) => {
+                                const inputId = `${baseId}-field-${idx}`;
+                                const isConfirming = confirmRemoveField === fieldName;
+                                return (
+                                    <div key={fieldName} className="flex items-center gap-2">
+                                        <div className="flex-1 flex gap-2 items-center">
+                                            <Label htmlFor={inputId} className="w-1/3 text-sm text-zinc-600 truncate">
+                                                {fieldName}:
+                                            </Label>
+                                            <div className="w-2/3">
+                                                <Input
+                                                    id={inputId}
+                                                    value={otherDetails[fieldName] || ""}
+                                                    onChange={(e) => handleUpdateFieldValue(fieldName, e.target.value)}
+                                                    placeholder="Enter value"
+                                                    className="text-sm"
+                                                />
+                                            </div>
                                         </div>
-                                    </div>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        onClick={() => handleRemoveField(fieldName)}
-                                        disabled={isRemoving === fieldName}
-                                        className="h-8 w-8 text-zinc-400 hover:text-red-500 shrink-0"
-                                    >
-                                        {isRemoving === fieldName ? (
-                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                        {isConfirming ? (
+                                            <div className="flex items-center gap-1 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setConfirmRemoveField(null)}
+                                                    disabled={isRemoving === fieldName}
+                                                    className="px-2 py-1 text-xs rounded border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
+                                                >
+                                                    Keep
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveField(fieldName)}
+                                                    disabled={isRemoving === fieldName}
+                                                    className="px-2 py-1 text-xs rounded bg-rose-700 text-white hover:bg-rose-800"
+                                                >
+                                                    {isRemoving === fieldName ? "..." : "Remove"}
+                                                </button>
+                                            </div>
                                         ) : (
-                                            <X className="h-4 w-4" />
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                aria-label={`Remove custom field ${fieldName} from all trades`}
+                                                title={`Remove "${fieldName}" from global settings`}
+                                                onClick={() => setConfirmRemoveField(fieldName)}
+                                                disabled={isRemoving === fieldName}
+                                                className="h-8 w-8 text-zinc-400 hover:text-rose-700 shrink-0"
+                                            >
+                                                {isRemoving === fieldName ? (
+                                                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                                                ) : (
+                                                    <X className="h-4 w-4" aria-hidden="true" />
+                                                )}
+                                            </Button>
                                         )}
-                                    </Button>
-                                </div>
-                            ))}
+                                    </div>
+                                );
+                            })}
                         </div>
                     )}
 
                     {/* Add new field */}
                     <div className="pt-2 border-t border-zinc-100">
-                        <Label className="text-xs text-zinc-500 mb-2 block">
+                        <Label htmlFor={`${baseId}-new-field`} className="text-xs text-zinc-500 mb-2 block">
                             Add new field
                         </Label>
                         <div className="flex items-center gap-2">
                             <Input
+                                id={`${baseId}-new-field`}
                                 value={newFieldName}
                                 onChange={(e) => setNewFieldName(e.target.value)}
                                 placeholder="Field name (e.g., Fees, Commission)"
@@ -193,10 +235,10 @@ export const CustomFieldsSection = ({
                                 className="shrink-0"
                             >
                                 {isAdding ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                                 ) : (
                                     <>
-                                        <Plus className="h-4 w-4 mr-1" />
+                                        <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
                                         Add
                                     </>
                                 )}
@@ -206,7 +248,7 @@ export const CustomFieldsSection = ({
 
                     {/* Help text */}
                     {allFieldNames.length === 0 && (
-                        <p className="text-xs text-zinc-400">
+                        <p className="text-xs text-zinc-500">
                             Add custom fields to track additional details. They&apos;ll appear on all new trades.
                         </p>
                     )}

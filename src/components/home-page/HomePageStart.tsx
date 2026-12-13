@@ -9,10 +9,10 @@ const HomePageStart = () => {
             <div
                 id="nav-trigger-section"
                 className="flex flex-col items-center px-3 lg:px-48">
-                <div className="mt-10 md:mt-20 flex max-w-3xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-full border border-zinc-200/90 bg-white/80 px-4 py-1.5 text-center text-xs font-mono text-zinc-600 shadow-xs backdrop-blur-sm">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="font-semibold text-zinc-800">Local SQLite by default</span>
-                    <span className="text-zinc-300">|</span>
+                <div className="mt-10 md:mt-20 flex max-w-3xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-full border border-zinc-200 bg-white/80 px-4 py-1.5 text-center text-xs text-zinc-600 backdrop-blur-sm">
+                    <span className="h-2 w-2 rounded-full bg-emerald-700" aria-hidden="true" />
+                    <span className="font-semibold text-zinc-800">Local-first workspace</span>
+                    <span className="text-zinc-500" aria-hidden="true">|</span>
                     <span>AI sends trading context to your configured endpoint only when you run a report</span>
                 </div>
                 <h1 className="main-text text-[3rem] md:text-[6rem] max-md:my-1">
@@ -20,7 +20,7 @@ const HomePageStart = () => {
                 </h1>
                 <div className="mb-6 md:mb-10 flex flex-col items-center">
                     <h2 className="main-text text-[2rem] md:text-[3rem] flex items-center justify-center gap-2">
-                        <span className="text-center text-[var(--customOrange)]">
+                        <span className="text-center text-orange-700">
                             Review the process behind the trade.
                         </span>
                     </h2>

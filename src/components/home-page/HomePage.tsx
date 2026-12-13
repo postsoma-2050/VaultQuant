@@ -89,6 +89,7 @@ export default function HomePage() {
             <header className="flex-center py-2 w-full sticky top-0 md:top-2 px-3 lg:px-48 z-[999]">
                 <nav
                     id="navbar"
+                    aria-label="Landing navigation"
                     className="flex items-center justify-between text-sm p-3 w-full rounded-2xl bg-white max-md:shadow-md">
                     <Link
                         href="/landing"
@@ -119,6 +120,7 @@ export default function HomePage() {
                     </Link>
                 </nav>
             </header>
+            <main>
             <HomePageStart />
             <div
                 ref={sectionRef}
@@ -295,14 +297,14 @@ export default function HomePage() {
                     <div className="md:hidden w-full mt-4 flex justify-center">
                         {isSwitchChartsActive ? (
                             <Image
-                                src="/statistics-page-one-mobile.png"
+                                src="/statistics-page-two-mobile.png"
                                 width={400}
                                 height={300}
                                 alt="Sample VaultQuant summary chart"
                             />
                         ) : (
                             <Image
-                                src="/statistics-page-two-mobile.png"
+                                src="/statistics-page-one-mobile.png"
                                 width={400}
                                 height={300}
                                 alt="Sample VaultQuant details chart"
@@ -316,6 +318,7 @@ export default function HomePage() {
             <HomePageCalendar />
             <HomePageJournal />
             <HomePageReviews />
+            </main>
             <HomePageFooter />
         </div>
     );

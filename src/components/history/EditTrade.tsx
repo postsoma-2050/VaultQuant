@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, ReactNode } from "react";
+import { useState, ReactNode } from "react";
 import { MdEdit } from "react-icons/md";
 import { TradeDialog } from "../trade-dialog";
 import { Trades } from "@/types";
@@ -26,21 +26,18 @@ export default function EditTrade({
     // Support both prop names for backwards compatibility
     const tradeData = existingTrade || trade;
 
-    // Close dialog when TradeDialog requests it
-    useEffect(() => {
-        const onClose = () => setIsOpen(false);
-        document.addEventListener("trade-dialog:request-close", onClose);
-        return () => document.removeEventListener("trade-dialog:request-close", onClose);
-    }, []);
-
     if (!tradeData) return null;
 
     return (
         <Sheet open={isOpen} onOpenChange={setIsOpen}>
             <SheetTrigger asChild>
                 {trigger || (
-                    <button className="p-2 md:hover:text-zinc-900 md:hover:bg-zinc-200 rounded-md transition-colors">
-                        <MdEdit className="w-4 h-4 text-gray-600 hover:text-gray-800" />
+                    <button
+                        type="button"
+                        aria-label={`Edit ${tradeData.symbolName} trade`}
+                        className="p-2 md:hover:text-zinc-900 md:hover:bg-zinc-200 rounded-md transition-colors"
+                    >
+                        <MdEdit className="w-4 h-4 text-zinc-600 hover:text-zinc-800" aria-hidden="true" />
                     </button>
                 )}
             </SheetTrigger>

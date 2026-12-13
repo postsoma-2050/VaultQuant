@@ -3,15 +3,9 @@
 import { useMemo } from "react";
 import dayjs from "dayjs";
 
-import { Trades } from "@/types";
 import { Strategy } from "@/types/strategies.types";
 import { useAppSelector } from "@/redux/store";
-
-type ClosedTrade = Trades & {
-    closeDate: string;
-    closeTime?: string;
-    result: string;
-};
+import { getAnalyticsCloses } from "@/features/statistics/getDataForSummary";
 
 interface StrategyHistoryProps {
     strategy: Strategy;
@@ -48,29 +42,40 @@ const formatCloseDate = (value: string): string => {
 const formatCloseTime = (value?: string): string => value || "—";
 
 const getPnlTone = (value: number): string => {
-    if (value > 0) return "text-emerald-600";
-    if (value < 0) return "text-rose-600";
+    if (value > 0) return "text-emerald-700";
+    if (value < 0) return "text-rose-700";
     return "text-zinc-600";
 };
 
 export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
     const allTrades = useAppSelector((state) => state.tradeRecords.listOfTrades);
 
-    const closedTrades = useMemo(() => {
-        return (allTrades ?? [])
-            .filter((trade): trade is ClosedTrade =>
-                trade.strategyId === strategy.id &&
-                Boolean(
-                    trade.closeDate &&
-                    trade.result !== undefined &&
-                    trade.result !== ""
-                )
-            )
+    const closedEvents = useMemo(() => {
+        const strategyTrades = (allTrades ?? []).filter(
+            (trade) => trade.strategyId === strategy.id
+        );
+        return getAnalyticsCloses(strategyTrades)
+            .map((close) => {
+                const matchedEvent =
+                    close.source === "event"
+                        ? close.trade.closeEvents?.find((ev, idx) => (ev.id || `${close.trade.id}-event-${idx}`) === close.id)
+                        : undefined;
+                const qty = matchedEvent
+                    ? Math.abs(
+                          matchedEvent.quantityChange !== undefined
+                              ? Number(matchedEvent.quantityChange)
+                              : Number(matchedEvent.quantitySold || 0)
+                      )
+                    : Number(close.trade.quantitySold) || Number(close.trade.quantity) || 0;
+                return {
+                    ...close,
+                    quantity: qty,
+                };
+            })
             .sort((a, b) => {
-                const dateDiff =
-                    dayjs(b.closeDate).valueOf() - dayjs(a.closeDate).valueOf();
+                const dateDiff = dayjs(b.date).valueOf() - dayjs(a.date).valueOf();
                 if (dateDiff !== 0) return dateDiff;
-                return (b.closeTime ?? "").localeCompare(a.closeTime ?? "");
+                return (b.time || "").localeCompare(a.time || "");
             });
     }, [allTrades, strategy.id]);
 
@@ -80,8 +85,8 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
         let grossLoss = 0;
         let totalRealizedPnl = 0;
 
-        for (const trade of closedTrades) {
-            const result = Number(trade.result) || 0;
+        for (const ev of closedEvents) {
+            const result = ev.result;
             totalRealizedPnl += result;
 
             if (result > 0) {
@@ -92,7 +97,7 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
             }
         }
 
-        const totalTrades = closedTrades.length;
+        const totalTrades = closedEvents.length;
         const winRate = totalTrades > 0 ? (wins / totalTrades) * 100 : 0;
         const profitFactor =
             grossLoss > 0
@@ -107,11 +112,11 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
             totalTrades,
             avgTradePnl,
         };
-    }, [closedTrades]);
+    }, [closedEvents]);
 
     const profitFactorLabel =
         metrics.totalTrades === 0
-            ? "N/A"
+            ? "—"
             : metrics.profitFactor === null
                 ? "No losses"
                 : metrics.profitFactor.toFixed(2);
@@ -119,8 +124,8 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
     const performanceMetrics = [
         {
             label: "Win Rate",
-            value: `${metrics.winRate.toFixed(1)}%`,
-            valueClassName: "text-zinc-900",
+            value: metrics.totalTrades === 0 ? "—" : `${metrics.winRate.toFixed(1)}%`,
+            valueClassName: metrics.totalTrades === 0 ? "text-zinc-500" : "text-zinc-900",
         },
         {
             label: "Profit Factor",
@@ -129,25 +134,25 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
                 metrics.profitFactor === null
                     ? "text-zinc-500"
                     : metrics.profitFactor > 1
-                        ? "text-emerald-600"
+                        ? "text-emerald-700"
                         : metrics.profitFactor < 1
-                            ? "text-rose-600"
+                            ? "text-rose-700"
                             : "text-zinc-700",
         },
         {
-            label: "Realized P/L",
-            value: formatSignedCurrency(metrics.totalRealizedPnl),
-            valueClassName: getPnlTone(metrics.totalRealizedPnl),
+            label: "Realized P&L",
+            value: metrics.totalTrades === 0 ? "—" : formatSignedCurrency(metrics.totalRealizedPnl),
+            valueClassName: metrics.totalTrades === 0 ? "text-zinc-500" : getPnlTone(metrics.totalRealizedPnl),
         },
         {
-            label: "Total Trades",
+            label: "Exit Events",
             value: metrics.totalTrades.toLocaleString("en-US"),
             valueClassName: "text-zinc-900",
         },
         {
-            label: "Avg. P/L",
-            value: formatSignedCurrency(metrics.avgTradePnl),
-            valueClassName: getPnlTone(metrics.avgTradePnl),
+            label: "Avg. P&L",
+            value: metrics.totalTrades === 0 ? "—" : formatSignedCurrency(metrics.avgTradePnl),
+            valueClassName: metrics.totalTrades === 0 ? "text-zinc-500" : getPnlTone(metrics.avgTradePnl),
         },
     ];
 
@@ -159,7 +164,7 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
                         Performance
                     </h3>
                     <span className="text-xs text-zinc-500 tabular-nums">
-                        {metrics.totalTrades} closed {metrics.totalTrades === 1 ? "trade" : "trades"}
+                        {metrics.totalTrades} exit {metrics.totalTrades === 1 ? "event" : "events"}
                     </span>
                 </div>
 
@@ -182,15 +187,15 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
             <section className="overflow-hidden rounded-lg border border-zinc-200 bg-white">
                 <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-3 py-2.5">
                     <h3 className="text-[13px] font-medium text-zinc-800">
-                        Closed trades
+                        Exit events
                     </h3>
                     <span className="text-xs text-zinc-500">
                         {strategy.strategyName}
                     </span>
                 </div>
 
-                {closedTrades.length > 0 ? (
-                    <div className="max-h-[300px] overflow-auto">
+                {closedEvents.length > 0 ? (
+                    <div tabIndex={0} aria-label="Strategy exit events table" className="max-h-[300px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400">
                         <table className="w-full min-w-[620px] table-fixed border-collapse">
                             <thead className="sticky top-0 z-10 bg-zinc-50">
                                 <tr className="border-b border-zinc-200 text-xs font-medium text-zinc-500">
@@ -198,44 +203,38 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
                                     <th className="w-[20%] px-3 py-2 text-left">Symbol</th>
                                     <th className="w-[12%] px-3 py-2 text-left">Side</th>
                                     <th className="w-[14%] px-3 py-2 text-right">Qty</th>
-                                    <th className="w-[18%] px-3 py-2 text-right">Realized P/L</th>
-                                    <th className="w-[16%] px-3 py-2 text-right">Close</th>
+                                    <th className="w-[18%] px-3 py-2 text-right">Realized P&amp;L</th>
+                                    <th className="w-[16%] px-3 py-2 text-right">Close Time</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-100">
-                                {closedTrades.map((trade) => {
-                                    const result = Number(trade.result) || 0;
-                                    const quantity =
-                                        Number(trade.quantitySold) ||
-                                        Number(trade.quantity) ||
-                                        0;
-                                    const isLong =
-                                        trade.positionType.toLowerCase() === "buy";
+                                {closedEvents.map((ev) => {
+                                    const isLong = ev.positionType.toLowerCase() === "buy";
 
                                     return (
                                         <tr
-                                            key={trade.id}
+                                            key={ev.id}
                                             className="text-[13px] transition-colors hover:bg-zinc-50"
                                         >
                                             <td className="whitespace-nowrap px-3 py-2 font-mono text-zinc-600 tabular-nums">
-                                                {formatCloseDate(trade.closeDate)}
+                                                {formatCloseDate(ev.date)}
                                             </td>
                                             <td className="truncate px-3 py-2 font-semibold text-zinc-800">
-                                                {trade.symbolName}
+                                                {ev.symbolName}
                                             </td>
                                             <td className={`px-3 py-2 font-medium ${isLong ? "text-emerald-700" : "text-rose-700"}`}>
                                                 {isLong ? "Long" : "Short"}
                                             </td>
                                             <td className="truncate px-3 py-2 text-right font-mono text-zinc-600 tabular-nums">
-                                                {formatQuantity(quantity)}
+                                                {formatQuantity(ev.quantity)}
                                             </td>
                                             <td
-                                                className={`whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums ${getPnlTone(result)}`}
+                                                className={`whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums ${getPnlTone(ev.result)}`}
                                             >
-                                                {formatSignedCurrency(result)}
+                                                {formatSignedCurrency(ev.result)}
                                             </td>
-                                            <td className="whitespace-nowrap px-3 py-2 text-right text-xs text-zinc-500">
-                                                {formatCloseTime(trade.closeTime)}
+                                            <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs text-zinc-500">
+                                                {formatCloseTime(ev.time)}
                                             </td>
                                         </tr>
                                     );
@@ -246,10 +245,10 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
                 ) : (
                     <div className="flex min-h-[112px] flex-col items-center justify-center px-4 text-center">
                         <p className="text-sm font-medium text-zinc-700">
-                            No closed trades
+                            No exit events yet
                         </p>
                         <p className="mt-1 text-xs text-zinc-500">
-                            Closed positions using this strategy will appear here.
+                            Closed positions and partial exits using this strategy will appear here.
                         </p>
                     </div>
                 )}

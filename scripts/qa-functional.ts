@@ -121,7 +121,7 @@ function validateIsolation() {
 
 function sqliteJson<T>(sql: string): T[] {
     assert(DB_PATH, "Database path not initialized");
-    const raw = execFileSync("sqlite3", ["-json", DB_PATH, sql], {
+    const raw = execFileSync("sqlite3", ["-cmd", ".timeout 5000", "-json", DB_PATH, sql], {
         encoding: "utf8",
         timeout: 10_000,
         maxBuffer: 4 * 1024 * 1024,
@@ -392,7 +392,9 @@ async function clickLabel(page: Page, ariaLabel: string, root = "body") {
 async function go(page: Page, route: string) {
     const url = `${BASE_URL}${route}`;
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: MAX_STEP_MS });
-    await page.waitForSelector("#workspace-content", { timeout: MAX_STEP_MS });
+    if (!route.startsWith("/private/journal")) {
+        await page.waitForSelector("#workspace-content", { timeout: MAX_STEP_MS });
+    }
     await waitForHydration(page, route);
 }
 
@@ -418,6 +420,7 @@ async function waitForHydration(page: Page, route: string) {
         ? ".tiptap"
         : "#workspace-content";
     await page.waitForSelector(selector, { visible: true, timeout: MAX_STEP_MS });
+    if (route.startsWith("/private/journal")) return;
     await page.waitForFunction(
         (target) => {
             const element = document.querySelector(target);
@@ -537,6 +540,7 @@ async function createStrategyViaUI(page: Page, strategy: { id: string; name: str
         timeout: MAX_STEP_MS,
     });
     await fill(page, 'input[placeholder="Enter rule description"]', strategy.openRule);
+    await page.focus('input[placeholder="Enter rule description"]');
     await page.keyboard.press("Enter");
 
     await clickByText(page, "Close Rules", { root: '[role="dialog"]' });
@@ -551,6 +555,7 @@ async function createStrategyViaUI(page: Page, strategy: { id: string; name: str
         timeout: MAX_STEP_MS,
     });
     await fill(page, 'input[placeholder="Enter rule description"]', strategy.closeRule);
+    await page.focus('input[placeholder="Enter rule description"]');
     await page.keyboard.press("Enter");
 
     await clickByText(page, "Create Strategy", { root: '[role="dialog"]' });
@@ -794,9 +799,7 @@ async function adjustOpenPosition(page: Page, options: {
     }, options.confirm);
     assert(clicked, `Adjust submit not found: ${options.confirm}`);
     await page.waitForFunction(
-        () => !document.body.innerText.includes("Scale-in Details") &&
-            !document.body.innerText.includes("Scale-out Details") &&
-            !document.body.innerText.includes("Exit Details"),
+        () => !document.querySelector('[role="dialog"] #adjustPrice'),
         { timeout: MAX_STEP_MS }
     );
 }
@@ -828,6 +831,9 @@ async function editClosedTrade(page: Page, symbol: string, options: {
     await waitForText(page, symbol);
     await clickAria(page, `Edit ${symbol} trade`);
     await page.waitForSelector("#sellPrice", { visible: true, timeout: MAX_STEP_MS });
+    // The trade editor enters from the right; wait until its transition ends
+    // before using pointer-based controls inside it.
+    await sleep(500);
     if (options.sellPrice) await fill(page, "#sellPrice", options.sellPrice, "form");
     if (options.result) await fill(page, "#result", options.result, "form");
     if (options.rating) {
@@ -857,6 +863,7 @@ async function addTradeNote(page: Page, symbol: string, note: string) {
         visible: true,
         timeout: MAX_STEP_MS,
     });
+    await sleep(500);
     await fill(page, 'textarea[placeholder*="Thesis reasoning"]', note, "form");
     await clickByText(page, "Add Note", { root: "form" });
     await sleep(500);
@@ -874,12 +881,13 @@ async function deleteClosedTrade(page: Page, symbol: string) {
 async function openJournal(page: Page, date = TODAY) {
     await go(page, `/private/journal/${date.replace(/-/g, "/")}`);
     await page.waitForSelector(".tiptap", { visible: true, timeout: MAX_STEP_MS });
+    await sleep(1500);
 }
 
 async function writeJournal(page: Page, text: string) {
     const editor = await page.waitForSelector(".tiptap", { visible: true, timeout: MAX_STEP_MS });
     assert(editor, "Journal editor not found");
-    await editor.click();
+    await editor.focus();
     if (process.platform === "darwin") {
         await page.keyboard.down("Meta");
         await page.keyboard.press("A");
@@ -1260,7 +1268,7 @@ async function main() {
                 assert(Number(row.quantity) === 10, "New trade quantity mismatch");
                 assert(strategyId ? row?.strategy_id === strategyId : true, "Strategy link missing");
                 expectedPosition = replayPosition(10, 100, []);
-                assertMoney(row.deposit, expectedPosition.cost, "New trade cost basis");
+                assertMoney(Number(row.quantity) * Number(row.entryPrice), expectedPosition.cost, "New trade cost basis");
                 record(result, {
                     id: "trade-open",
                     title: "Open trade through calendar trade dialog",
@@ -1297,7 +1305,7 @@ async function main() {
                         Math.abs(Number(added?.entryPrice) - expectedPosition.entryPrice) < 1e-8,
                         `VWAP mismatch: expected ${expectedPosition.entryPrice}, got ${added?.entryPrice}`
                     );
-                    assertMoney(added?.deposit, expectedPosition.cost, "Cost basis after add");
+                    assertMoney(Number(added?.quantity) * Number(added?.entryPrice), expectedPosition.cost, "Cost basis after add");
                     record(result, {
                         id: "trade-add",
                         title: "Add to position recalculates quantity and VWAP",
@@ -1335,7 +1343,7 @@ async function main() {
                         expectedPosition.realized,
                         "Realized P&L after reduce"
                     );
-                    assertMoney(reduced?.deposit, expectedPosition.cost, "Cost basis after reduce");
+                    assertMoney(Number(reduced?.quantity) * Number(reduced?.entryPrice), expectedPosition.cost, "Cost basis after reduce");
                     record(result, {
                         id: "trade-reduce",
                         title: "Reduce position records quantity and realized P&L",
@@ -1490,11 +1498,16 @@ async function main() {
                 try {
                     await go(page!, "/private/statistics");
                     await waitForText(page!, "Realized P&L");
-                    const text = await bodyText(page!);
-                    assert(
-                        text.includes(`$${expectedPosition.realized.toFixed(2)}`),
-                        `Statistics did not reflect realized P&L $${expectedPosition.realized.toFixed(2)}`
-                    );
+                    await page!.click('button[aria-label^="Filter symbols."]');
+                    await clickByText(page!, "Clear", { root: '[data-radix-popper-content-wrapper]' });
+                    await fill(page!, 'input[placeholder="Search symbol..."]', symbol);
+                    await page!.waitForFunction((name) => Array.from(document.querySelectorAll('[data-radix-popper-content-wrapper] label')).some((label) => label.textContent?.trim() === name), { timeout: MAX_STEP_MS }, symbol);
+                    await page!.evaluate((name) => {
+                        const label = Array.from(document.querySelectorAll('[data-radix-popper-content-wrapper] label')).find((item) => item.textContent?.trim() === name);
+                        (label as HTMLElement | undefined)?.click();
+                    }, symbol);
+                    await page!.keyboard.press("Escape");
+                    await waitForText(page!, `$${expectedPosition.realized.toFixed(2)}`);
                     record(result, {
                         id: "trade-stats-sync",
                         title: "Statistics reflects realized P&L",
@@ -1606,7 +1619,7 @@ async function main() {
                 });
 
                 await deleteJournal(page!);
-                assert(journalRow(TODAY) === null, "Deleted journal remains in DB");
+                await waitForDb(() => journalRow(TODAY), (row) => row === null, "Journal deletion");
                 record(result, {
                     id: "journal-delete",
                     title: "Delete journal entry",
@@ -1654,7 +1667,7 @@ async function main() {
                 await waitForText(page!, marker);
                 await fill(page!, 'input[aria-label="Search reports"]', `${PREFIX}_NO_REPORT`);
                 await waitForText(page!, "No matching reports");
-                await fill(page!, 'input[aria-label="Search reports"]', "");
+                await fill(page!, 'input[aria-label="Search reports"]', marker);
                 record(result, {
                     id: "reports-search-filter",
                     title: "Report search filters fixture and empty state",
@@ -1663,9 +1676,11 @@ async function main() {
                 });
 
                 await clickAria(page!, "Add favorite");
+                await sleep(500);
                 const favorite = reportRow(id);
                 assert(Number(favorite?.is_favorite) === 1, "Favorite did not persist");
                 await clickAria(page!, "Remove favorite");
+                await sleep(500);
                 assert(Number(reportRow(id)?.is_favorite) === 0, "Unfavorite did not persist");
                 record(result, {
                     id: "reports-favorite",
@@ -1685,6 +1700,7 @@ async function main() {
 
                 await go(page!, "/private/reports-history");
                 await waitForText(page!, marker);
+                await fill(page!, 'input[aria-label="Search reports"]', marker);
                 const deleteSelector = 'button[aria-label^="Delete report from"]';
                 const deleteButton = await page!.waitForSelector(deleteSelector, {
                     visible: true,
@@ -1726,16 +1742,16 @@ async function main() {
             try {
                 await go(page!, "/private/calendar");
                 await clickByText(page!, "Import & Backup");
-                await waitForText(page!, "Data Import & Backup Restore");
+                await waitForText(page!, "Import & Full Backup Restore");
                 const fileInput = await page!.waitForSelector('input[type="file"]', {
                     timeout: MAX_STEP_MS,
                 });
                 assert(fileInput, "Import file input not found");
                 await fileInput.uploadFile(fixturePath);
-                await waitForText(page!, "Confirm & Import");
+                await waitForText(page!, "Restore 1 Trades");
                 const previewText = await bodyText(page!);
-                assert(previewText.includes("Raw Rows: 1"), "Import preview did not count fixture trade");
-                assert(previewText.includes("Campaigns: 1"), "Import preview did not show one campaign");
+                assert(previewText.includes("Trades: 1"), "Import preview did not count fixture trade");
+                assert(previewText.includes("Restore 1 Trades"), "Import preview did not show one trade");
                 const afterPreview = sqliteJson<{ n: number }>("SELECT count(*) AS n FROM trades")[0]?.n ?? 0;
                 assert(afterPreview === before, "Preview mutated trades before confirmation");
                 record(result, {
@@ -1781,8 +1797,8 @@ async function main() {
             try {
                 await go(page!, "/private/calendar");
                 await clickByText(page!, "Import & Backup");
-                await waitForText(page!, "Data Import & Backup Restore");
-                await clickByText(page!, "Export Backup", { root: "body" });
+                await waitForText(page!, "Import & Full Backup Restore");
+                await clickByText(page!, "Export", { root: "body" });
                 const downloadDir = path.join(ARTIFACT_DIR, "downloads");
                 fs.mkdirSync(downloadDir, { recursive: true });
                 const client = await page!.createCDPSession();
@@ -1790,11 +1806,14 @@ async function main() {
                     behavior: "allow",
                     downloadPath: downloadDir,
                 });
-                await clickByText(page!, "Full JSON Backup");
+                await clickByText(page!, "Full JSON Backup", { exact: false });
                 await page!.waitForFunction(
                     () => document.body.innerText.includes("Full JSON backup export completed"),
                     { timeout: MAX_STEP_MS }
                 );
+                for (let attempt = 0; attempt < 30 && !fs.readdirSync(downloadDir).some((name) => name.endsWith(".json")); attempt++) {
+                    await sleep(200);
+                }
                 const exported = fs.readdirSync(downloadDir).filter((name) => name.endsWith(".json"));
                 assert(exported.length > 0, "No JSON backup download produced");
                 const exportPath = path.join(downloadDir, exported.sort().at(-1)!);

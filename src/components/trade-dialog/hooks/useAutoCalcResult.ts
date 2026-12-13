@@ -21,7 +21,11 @@ export function toNum(value?: unknown): number | undefined {
     return undefined;
 }
 
-export function useAutoCalcResult(form: UseFormReturn<FormType>, enabled = true) {
+export function useAutoCalcResult(
+    form: UseFormReturn<FormType>,
+    enabled = true,
+    initialUserModified = false
+) {
     const { watch, setValue, getValues } = form;
 
     const entryPrice = watch("entryPrice");
@@ -31,13 +35,22 @@ export function useAutoCalcResult(form: UseFormReturn<FormType>, enabled = true)
     const positionType = watch("positionType");
 
     // Track if user has manually modified the result
-    const userModifiedResultRef = useRef<boolean>(false);
+    const userModifiedResultRef = useRef<boolean>(initialUserModified);
     // Debounce timer reference
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // Reset user modified flag when closing fields change
+    // Reset user modified flag when user requests auto-calculation again
     const resetUserModified = () => {
         userModifiedResultRef.current = false;
+        const entry = toNum(getValues("entryPrice"));
+        const exit = toNum(getValues("sellPrice"));
+        let qty = toNum(getValues("quantitySold"));
+        if (qty == null) qty = toNum(getValues("quantity"));
+        if (entry != null && exit != null && qty != null) {
+            const multiplier = getValues("positionType") === "buy" ? 1 : -1;
+            const calc = ((exit - entry) * qty * multiplier).toFixed(2);
+            setValue("result", calc, { shouldDirty: true, shouldValidate: true });
+        }
     };
 
     useEffect(() => {
@@ -94,6 +107,7 @@ export function useAutoCalcResult(form: UseFormReturn<FormType>, enabled = true)
             userModifiedResultRef.current = true;
         },
         resetUserModified,
+        isUserModified: () => userModifiedResultRef.current,
     };
 }
 

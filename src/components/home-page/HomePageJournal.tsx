@@ -9,13 +9,13 @@ const HomePageJournal = () => {
                     
                     {/* Text Content */}
                     <div className="flex-1 space-y-8">
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-100 text-orange-600 text-sm font-medium">
-                            <Book className="w-4 h-4" />
+                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-100 text-orange-800 text-sm font-medium">
+                            <Book className="w-4 h-4" aria-hidden="true" />
                             <span>Daily journal</span>
                         </div>
                         
                         <h2 id="landing-journal-title" className="text-4xl md:text-5xl font-bold text-zinc-900 leading-tight">
-                            Keep the context around <span className="text-orange-500">every trading day.</span>
+                            Keep the context around <span className="text-orange-700">every trading day.</span>
                         </h2>
                         
                         <p className="text-lg text-zinc-600 leading-relaxed">
@@ -55,8 +55,8 @@ const HomePageJournal = () => {
                                     <div className="w-3 h-3 rounded-full bg-amber-400/80" />
                                     <div className="w-3 h-3 rounded-full bg-green-400/80" />
                                 </div>
-                                <div className="ml-4 flex items-center gap-2 text-xs text-zinc-400 bg-white px-3 py-1 rounded-md border border-zinc-100 shadow-sm">
-                                    <Calendar className="w-3 h-3" />
+                                <div className="ml-4 flex items-center gap-2 text-xs text-zinc-600 bg-white px-3 py-1 rounded-md border border-zinc-100 shadow-sm">
+                                    <Calendar className="w-3 h-3" aria-hidden="true" />
                                     <span>Sample entry</span>
                                 </div>
                             </div>
@@ -64,13 +64,13 @@ const HomePageJournal = () => {
                             {/* Mock Editor Content */}
                             <div className="p-8 space-y-6 min-h-[400px] bg-white">
                                 <div className="space-y-2">
-                                    <p className="text-xs font-medium uppercase tracking-wide text-zinc-400">
+                                    <p className="text-xs font-medium uppercase tracking-wide text-zinc-600">
                                         Illustrative journal entry
                                     </p>
                                     <h3 className="text-3xl font-bold text-zinc-800">Market analysis and decision log</h3>
                                     <div className="flex gap-2">
-                                        <span className="px-2 py-0.5 rounded text-xs bg-zinc-100 text-zinc-500">#psychology</span>
-                                        <span className="px-2 py-0.5 rounded text-xs bg-zinc-100 text-zinc-500">#review</span>
+                                        <span className="px-2 py-0.5 rounded text-xs bg-zinc-100 text-zinc-700">#psychology</span>
+                                        <span className="px-2 py-0.5 rounded text-xs bg-zinc-100 text-zinc-700">#review</span>
                                     </div>
                                 </div>
 

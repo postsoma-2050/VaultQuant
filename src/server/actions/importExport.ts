@@ -47,6 +47,7 @@ export interface ImportPreviewResult {
     campaigns: Trades[];
     entityCounts: ImportEntityCounts;
     isFullBackup: boolean;
+    preservedSections?: string[];
     error?: string;
 }
 
@@ -64,6 +65,7 @@ interface ParsedImport {
     campaigns: Trades[];
     entityCounts: ImportEntityCounts;
     isFullBackup: boolean;
+    preservedSections?: string[];
     backup?: ParsedBackup;
 }
 
@@ -319,7 +321,12 @@ function parseFullBackup(raw: Record<string, unknown>): ParsedImport {
         fail(`Unsupported backup section(s): ${unknownKeys.join(", ")}. Restore aborted.`);
     }
 
-    const requiredKeys = ["user", "trades", "strategies", "journals", "reports"] as const;
+    // v1.0.0 exported only trades, strategies and journals. Missing sections
+    // must stay absent so replace mode preserves the current profile/reports.
+    const isLegacyBackup = raw.version === "1.0.0";
+    const requiredKeys = isLegacyBackup
+        ? ["trades", "strategies", "journals"] as const
+        : ["user", "trades", "strategies", "journals", "reports"] as const;
     const missingKeys = requiredKeys.filter(
         (key) => !Object.prototype.hasOwnProperty.call(raw, key) || raw[key] === null
     );
@@ -342,8 +349,10 @@ function parseFullBackup(raw: Record<string, unknown>): ParsedImport {
     const trades = tradesRaw!.map(validateBackupTrade);
     const strategies = strategiesRaw!.map(validateBackupStrategy);
     const journals = journalsRaw!.map(validateBackupJournal);
-    const reports = reportsRaw!.map(validateBackupReport);
-    const user = validateBackupUser(raw.user);
+    const reports = reportsRaw?.map(validateBackupReport);
+    const user = Object.prototype.hasOwnProperty.call(raw, "user")
+        ? validateBackupUser(raw.user)
+        : undefined;
 
     if (trades) assertUniqueIds(trades, "Backup trades");
     if (strategies) assertUniqueIds(strategies, "Backup strategies");
@@ -354,8 +363,8 @@ function parseFullBackup(raw: Record<string, unknown>): ParsedImport {
         trades: trades.length,
         strategies: strategies.length,
         journals: journals.length,
-        reports: reports.length,
-        users: 1,
+        reports: reports?.length ?? 0,
+        users: user ? 1 : 0,
     };
     const totalEntities = Object.values(entityCounts).reduce((sum, count) => sum + count, 0);
 
@@ -365,6 +374,10 @@ function parseFullBackup(raw: Record<string, unknown>): ParsedImport {
         campaigns: trades.map(backupTradeToPreview),
         entityCounts,
         isFullBackup: true,
+        preservedSections: [
+            ...(!user ? ["profile"] : []),
+            ...(reports === undefined ? ["reports"] : []),
+        ],
         backup: { user, trades, strategies, journals, reports },
     };
 }
@@ -580,6 +593,7 @@ export async function previewImportAction(
             campaigns: parsed.campaigns,
             entityCounts: parsed.entityCounts,
             isFullBackup: parsed.isFullBackup,
+            preservedSections: parsed.preservedSections,
         };
     } catch (error: unknown) {
         return emptyPreview(error instanceof Error ? error.message : "Failed to preview file");
@@ -665,8 +679,9 @@ function tryRevalidateImportPaths(): void {
     for (const path of [
         "/private/history",
         "/private/calendar",
-        "/private/journal",
         "/private/statistics",
+        "/private/strategies",
+        "/private/tradeAI",
         "/private/reports-history",
     ]) {
         try {
@@ -675,6 +690,9 @@ function tryRevalidateImportPaths(): void {
             // Tests and scripts can invoke the action outside a Next.js request context.
         }
     }
+    try {
+        revalidatePath("/private/journal", "layout");
+    } catch {}
 }
 
 /**

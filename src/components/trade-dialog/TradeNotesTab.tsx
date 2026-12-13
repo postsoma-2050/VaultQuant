@@ -15,6 +15,7 @@ import { Button } from "../ui/button";
 
 interface TradeNotesTabProps {
     existingTrade: Trades;
+    currentNotes?: string;
     onNotesChange?: (notesJson: string) => void;
 }
 
@@ -34,12 +35,14 @@ const CATEGORY_LABELS = {
     general: "General",
 };
 
-export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabProps) => {
+export const TradeNotesTab = ({ existingTrade, currentNotes, onNotesChange }: TradeNotesTabProps) => {
     const dispatch = useAppDispatch();
+    const effectiveNotes = currentNotes !== undefined ? currentNotes : existingTrade.notes;
     const [notes, setNotes] = useState<TradeNote[]>([]);
     const [newNoteText, setNewNoteText] = useState("");
     const [newNoteCategory, setNewNoteCategory] = useState<TradeNote["category"]>("general");
     const [isSaving, setIsSaving] = useState(false);
+    const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     
     // Edit state
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -47,20 +50,18 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
     const [editingCategory, setEditingCategory] = useState<TradeNote["category"]>("general");
 
     useEffect(() => {
-        setNotes(parseTradeNotes(existingTrade.notes, existingTrade.openDate, existingTrade.id));
-    }, [existingTrade.notes, existingTrade.openDate, existingTrade.id]);
+        setNotes(parseTradeNotes(effectiveNotes, existingTrade.openDate, existingTrade.id));
+    }, [effectiveNotes, existingTrade.openDate, existingTrade.id]);
 
-    const handleSaveNotes = async (updatedNotes: TradeNote[]) => {
+    const handleSaveNotes = async (updatedNotes: TradeNote[]): Promise<boolean> => {
         setIsSaving(true);
         try {
             const notesJson = JSON.stringify(updatedNotes);
             const result = await updateTradeNotes(existingTrade.id, notesJson);
             
             if (result.success) {
-                // Update local state
                 setNotes(updatedNotes);
                 
-                // Update Redux state
                 dispatch(updateTradeInList({
                     ...existingTrade,
                     notes: notesJson
@@ -70,15 +71,17 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
                     notes: notesJson
                 }));
                 
-                // Synchronize parent form state
                 if (onNotesChange) {
                     onNotesChange(notesJson);
                 }
+                return true;
             } else {
                 toast.error(result.error || "Failed to save note changes");
+                return false;
             }
         } catch {
             toast.error("Failed to save note changes");
+            return false;
         } finally {
             setIsSaving(false);
         }
@@ -86,7 +89,7 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
 
     const handleAddNote = async (e?: React.FormEvent | React.MouseEvent) => {
         e?.preventDefault();
-        if (!newNoteText.trim()) return;
+        if (!newNoteText.trim() || isSaving) return;
 
         const newNote: TradeNote = {
             id: uuidv4(),
@@ -95,24 +98,27 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
             category: newNoteCategory,
         };
 
-        const updatedNotes = [newNote, ...notes]; // Add newest note on top
-        await handleSaveNotes(updatedNotes);
-        
-        // Reset inputs on success
-        setNewNoteText("");
-        setNewNoteCategory("general");
-        toast.success("Note added successfully");
+        const updatedNotes = [newNote, ...notes];
+        const ok = await handleSaveNotes(updatedNotes);
+        if (ok) {
+            setNewNoteText("");
+            setNewNoteCategory("general");
+            toast.success("Note added successfully");
+        }
     };
 
     const handleDeleteNote = async (id: string) => {
-        if (!confirm("Are you sure you want to delete this note?")) return;
-        
+        if (isSaving) return;
         const updatedNotes = notes.filter(n => n.id !== id);
-        await handleSaveNotes(updatedNotes);
-        toast.success("Note deleted");
+        const ok = await handleSaveNotes(updatedNotes);
+        if (ok) {
+            setConfirmDeleteId(null);
+            toast.success("Note deleted");
+        }
     };
 
     const startEditing = (note: TradeNote) => {
+        setConfirmDeleteId(null);
         setEditingId(note.id);
         setEditingText(note.text);
         setEditingCategory(note.category || "general");
@@ -124,7 +130,7 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
     };
 
     const handleSaveEdit = async (id: string) => {
-        if (!editingText.trim()) return;
+        if (!editingText.trim() || isSaving) return;
 
         const updatedNotes = notes.map(n => {
             if (n.id === id) {
@@ -139,26 +145,28 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
             return n;
         });
 
-        await handleSaveNotes(updatedNotes);
-        setEditingId(null);
-        setEditingText("");
-        toast.success("Note updated");
+        const ok = await handleSaveNotes(updatedNotes);
+        if (ok) {
+            setEditingId(null);
+            setEditingText("");
+            toast.success("Note updated");
+        }
     };
 
     return (
-        <div className="flex flex-col gap-4 h-full">
+        <div className="flex flex-col gap-4">
             {/* Trade Info Summary header */}
             <div className="bg-zinc-50 border border-zinc-200 rounded-lg p-3 flex justify-between items-center text-xs">
                 <div>
                     <span className="font-semibold text-zinc-700">Trade: </span>
-                    <span className="uppercase font-medium text-zinc-600">{existingTrade.symbolName}</span>
-                    <span className={`ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold text-white uppercase ${
-                        existingTrade.positionType === "sell" ? "bg-sell" : "bg-buy"
+                    <span className="uppercase font-medium text-zinc-700">{existingTrade.symbolName}</span>
+                    <span className={`ml-2 px-1.5 py-0.5 rounded text-xs font-semibold text-white ${
+                        existingTrade.positionType === "sell" ? "bg-rose-700" : "bg-emerald-700"
                     }`}>
                         {existingTrade.positionType === "buy" ? "Long" : "Short"}
                     </span>
                 </div>
-                <div className="text-zinc-500">
+                <div className="text-zinc-500 font-mono tabular-nums">
                     Opened {dayjs(existingTrade.openDate).format("DD MMM YYYY")}
                 </div>
             </div>
@@ -166,15 +174,17 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
             {/* Add Note Form */}
             <div className="border border-zinc-200 rounded-lg p-4 bg-white flex flex-col gap-3">
                 <div>
-                    <h4 className="text-xs font-semibold text-zinc-700 uppercase tracking-wider">Add Trade Update</h4>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                        Trade-specific notes only. For daily market reflection, use the Daily Journal.
+                    <h4 className="text-xs font-semibold text-zinc-700">Add Trade Update</h4>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                        Notes save immediately on their own. Other tabs save when you click Update Trade.
                     </p>
                 </div>
                 
                 <div className="flex gap-2">
                     <div className="flex flex-col flex-1 gap-1">
+                        <label htmlFor="new-trade-note" className="sr-only">New trade note</label>
                         <textarea
+                            id="new-trade-note"
                             value={newNoteText}
                             onChange={(e) => setNewNoteText(e.target.value)}
                             placeholder="Thesis reasoning, scale in/out, execution speed, post-trade review..."
@@ -186,8 +196,9 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
                 
                 <div className="flex justify-between items-center gap-2">
                     <div className="flex items-center gap-2">
-                        <label className="text-xs font-medium text-zinc-600">Category:</label>
+                        <label htmlFor="new-note-category" className="text-xs font-medium text-zinc-600">Category:</label>
                         <select
+                            id="new-note-category"
                             value={newNoteCategory}
                             onChange={(e) => setNewNoteCategory(e.target.value as TradeNote["category"])}
                             className="text-xs rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-zinc-800 outline-none focus:border-zinc-400 transition-colors"
@@ -207,39 +218,41 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
                         disabled={isSaving || !newNoteText.trim()}
                         className="gap-1.5 bg-zinc-900 text-white hover:bg-zinc-800"
                     >
-                        <Plus className="w-3.5 h-3.5" />
-                        Add Note
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                        {isSaving ? "Saving..." : "Add Note"}
                     </Button>
                 </div>
             </div>
 
             {/* Notes Timeline */}
-            <div className="flex flex-col gap-3 overflow-y-auto max-h-[350px] pr-1">
-                <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider px-1">Note Logs ({notes.length})</h4>
+            <div className="flex flex-col gap-3">
+                <h4 className="text-xs font-semibold text-zinc-600 px-1">Note Logs ({notes.length})</h4>
                 
                 {notes.length === 0 ? (
-                    <div className="border border-dashed border-zinc-200 rounded-lg p-8 text-center text-zinc-400 flex flex-col items-center justify-center gap-2">
-                        <MessageSquare className="w-8 h-8 opacity-40 text-zinc-400" />
+                    <div className="border border-dashed border-zinc-200 rounded-lg p-8 text-center text-zinc-500 flex flex-col items-center justify-center gap-2">
+                        <MessageSquare className="w-8 h-8 opacity-40 text-zinc-400" aria-hidden="true" />
                         <p className="text-xs">No updates recorded for this trade yet.</p>
-                        <p className="text-[11px] text-zinc-400">Document your trade thesis or execution updates above.</p>
+                        <p className="text-xs text-zinc-500">Document your trade thesis or execution updates above.</p>
                     </div>
                 ) : (
-                    <div className="space-y-3 relative border-l border-zinc-100 pl-4 ml-2">
+                    <div className="space-y-3 relative border-l border-zinc-200 pl-4 ml-2">
                         {notes.map((note) => {
                             const isEditing = editingId === note.id;
+                            const isConfirmingDelete = confirmDeleteId === note.id;
                             const catStyle = CATEGORY_STYLES[note.category || "general"];
                             const catLabel = CATEGORY_LABELS[note.category || "general"];
 
                             return (
-                                <div key={note.id} className="relative group bg-white border border-zinc-150 rounded-lg p-3 shadow-sm">
+                                <div key={note.id} className="relative group bg-white border border-zinc-200 rounded-lg p-3">
                                     {/* Timeline dot */}
-                                    <div className="absolute -left-[21px] top-4 w-2.5 h-2.5 rounded-full bg-zinc-300 border-2 border-white" />
+                                    <div className="absolute -left-[21px] top-4 w-2.5 h-2.5 rounded-full bg-zinc-300 border-2 border-white" aria-hidden="true" />
 
                                     {isEditing ? (
                                         <div className="flex flex-col gap-2">
                                             <div className="flex items-center gap-2 mb-1">
-                                                <label className="text-xs font-medium text-zinc-600">Category:</label>
+                                                <label htmlFor={`edit-cat-${note.id}`} className="text-xs font-medium text-zinc-600">Category:</label>
                                                 <select
+                                                    id={`edit-cat-${note.id}`}
                                                     value={editingCategory}
                                                     onChange={(e) => setEditingCategory(e.target.value as TradeNote["category"])}
                                                     className="text-xs rounded-md border border-zinc-200 bg-white px-2 py-1 text-zinc-800 outline-none focus:border-zinc-400"
@@ -251,7 +264,9 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
                                                     <option value="review">Post-Trade Review</option>
                                                 </select>
                                             </div>
+                                            <label htmlFor={`edit-text-${note.id}`} className="sr-only">Edit note text</label>
                                             <textarea
+                                                id={`edit-text-${note.id}`}
                                                 value={editingText}
                                                 onChange={(e) => setEditingText(e.target.value)}
                                                 rows={3}
@@ -263,19 +278,21 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
                                                     size="sm" 
                                                     variant="outline" 
                                                     onClick={cancelEditing}
+                                                    disabled={isSaving}
                                                     className="h-8 px-2"
                                                 >
-                                                    <X className="w-3.5 h-3.5 mr-1" />
+                                                    <X className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
                                                     Cancel
                                                 </Button>
                                                 <Button 
                                                     type="button"
                                                     size="sm" 
+                                                    disabled={isSaving || !editingText.trim()}
                                                     onClick={() => handleSaveEdit(note.id)}
                                                     className="h-8 px-2 bg-zinc-900 text-white hover:bg-zinc-800"
                                                 >
-                                                    <Check className="w-3.5 h-3.5 mr-1" />
-                                                    Save
+                                                    <Check className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                                                    {isSaving ? "Saving..." : "Save"}
                                                 </Button>
                                             </div>
                                         </div>
@@ -283,32 +300,57 @@ export const TradeNotesTab = ({ existingTrade, onNotesChange }: TradeNotesTabPro
                                         <div>
                                             {/* Note Header */}
                                             <div className="flex justify-between items-start gap-2 mb-1.5">
-                                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium border uppercase tracking-wider ${catStyle}`}>
+                                                <span className={`text-xs px-2 py-0.5 rounded font-medium border ${catStyle}`}>
                                                     {catLabel}
                                                 </span>
                                                 <div className="flex items-center gap-1.5">
-                                                    <span className="text-[10px] text-zinc-400 font-medium">
+                                                    <span className="text-xs text-zinc-500 font-mono tabular-nums">
                                                         {dayjs(note.createdAt).format("DD MMM YYYY, HH:mm")}
                                                         {note.updatedAt && ` (Edited ${dayjs(note.updatedAt).format("DD MMM YYYY, HH:mm")})`}
                                                     </span>
-                                                    <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => startEditing(note)}
-                                                            className="p-1 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-50 rounded transition-colors"
-                                                            title="Edit note"
-                                                        >
-                                                            <Edit2 className="w-3 h-3" />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleDeleteNote(note.id)}
-                                                            className="p-1 text-zinc-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-                                                            title="Delete note"
-                                                        >
-                                                            <Trash2 className="w-3 h-3" />
-                                                        </button>
-                                                    </div>
+                                                    {isConfirmingDelete ? (
+                                                        <div className="flex items-center gap-1">
+                                                            <button
+                                                                type="button"
+                                                                disabled={isSaving}
+                                                                onClick={() => setConfirmDeleteId(null)}
+                                                                className="px-2 py-0.5 text-xs rounded border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
+                                                            >
+                                                                Cancel
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={isSaving}
+                                                                onClick={() => handleDeleteNote(note.id)}
+                                                                className="px-2 py-0.5 text-xs rounded bg-rose-700 text-white hover:bg-rose-800"
+                                                            >
+                                                                {isSaving ? "..." : "Delete"}
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center gap-1 transition-opacity">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => startEditing(note)}
+                                                                disabled={isSaving}
+                                                                aria-label="Edit note"
+                                                                className="p-1 text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 rounded transition-colors"
+                                                                title="Edit note"
+                                                            >
+                                                                <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setConfirmDeleteId(note.id)}
+                                                                disabled={isSaving}
+                                                                aria-label="Delete note"
+                                                                className="p-1 text-zinc-500 hover:text-rose-700 hover:bg-rose-50 rounded transition-colors"
+                                                                title="Delete note"
+                                                            >
+                                                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                                            </button>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </div>
 

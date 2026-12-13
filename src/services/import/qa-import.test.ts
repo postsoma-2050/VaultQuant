@@ -12,6 +12,7 @@ import {
     UserTable,
 } from "@/drizzle/schema";
 import type { ReportType } from "@/types/tradeAI.types";
+import { getTradeSummary } from "@/features/calendar/getTradeSummary";
 
 const tempDir = mkdtempSync(join(tmpdir(), "vaultquant-qa-import-"));
 const databasePath = join(tempDir, "qa-import.sqlite");
@@ -282,6 +283,109 @@ async function run(): Promise<void> {
         "full backup round trip restores profile, trades, strategies, journals, and reports"
     );
 
+    // Actual historical v1.0.0 exports have no profile or reports sections.
+    const legacyBackup = {
+        version: "1.0.0",
+        exportedAt: "2026-01-03T12:00:00.000Z",
+        trades: originalSections.trades,
+        strategies: originalSections.strategies,
+        journals: originalSections.journals,
+    };
+    const legacyJson = JSON.stringify(legacyBackup);
+    const legacyPreview = await importExport.previewImportAction(legacyJson, "json");
+    assert.equal(legacyPreview.success, true, "historical backup preview succeeds");
+    assert.deepEqual(legacyPreview.entityCounts, { trades: 1, strategies: 1, journals: 1, reports: 0, users: 0 });
+    assert.deepEqual(legacyPreview.preservedSections, ["profile", "reports"]);
+    for (const replace of [false, true]) {
+        const legacyRestore = await importExport.importTradesAction(legacyJson, "json", replace);
+        assert.equal(legacyRestore.success, true, "legacy backup supports merge and replace");
+        assert.deepEqual(legacyRestore.counts, legacyPreview.entityCounts);
+        assert.deepEqual(backupSections(await importExport.exportFullBackupAction()), originalSections,
+            "legacy restore preserves current profile and saved reports");
+    }
+
+    const emptyLegacyJson = JSON.stringify({
+        version: "1.0.0", trades: [], strategies: [], journals: [],
+    });
+    assert.equal((await importExport.importTradesAction(emptyLegacyJson, "json", false)).success, true);
+    assert.deepEqual(backupSections(await importExport.exportFullBackupAction()), originalSections,
+        "legacy merge keeps existing records in included sections");
+    const emptyLegacy = await importExport.importTradesAction(emptyLegacyJson, "json", true);
+    assert.equal(emptyLegacy.success, true);
+    const afterEmptyLegacy = backupSections(await importExport.exportFullBackupAction());
+    assert.deepEqual(afterEmptyLegacy.trades, []);
+    assert.deepEqual(afterEmptyLegacy.strategies, []);
+    assert.deepEqual(afterEmptyLegacy.journals, []);
+    assert.deepEqual(afterEmptyLegacy.user, originalSections.user);
+    assert.deepEqual(afterEmptyLegacy.reports, originalSections.reports);
+    assert.equal((await importExport.importTradesAction(originalBackup, "json", true)).success, true);
+
+    for (const invalidBackup of [
+        { version: "1.0.0", trades: [], strategies: [] },
+        { ...legacyBackup, reports: null },
+        { ...legacyBackup, user: null },
+        { ...legacyBackup, reports: {} },
+        { ...legacyBackup, user: { id: "wrong-user" } },
+        { ...legacyBackup, extraSection: [] },
+        { ...legacyBackup, version: "1.1.0" },
+        { ...legacyBackup, version: "2.0.0" },
+    ]) {
+        const content = JSON.stringify(invalidBackup);
+        assert.equal((await importExport.previewImportAction(content, "json")).success, false);
+        assert.equal((await importExport.importTradesAction(content, "json", true)).success, false);
+        assert.deepEqual(backupSections(await importExport.exportFullBackupAction()), originalSections,
+            "malformed backups fail before replacement and preserve every entity");
+    }
+
+    const extendedLegacy = JSON.stringify({ ...legacyBackup, user: originalSections.user, reports: originalSections.reports });
+    assert.deepEqual((await importExport.previewImportAction(extendedLegacy, "json")).entityCounts,
+        originalPreview.entityCounts, "optional legacy sections are validated and counted when provided");
+    assert.equal((await importExport.importTradesAction(extendedLegacy, "json", true)).success, true);
+    assert.deepEqual(backupSections(await importExport.exportFullBackupAction()), originalSections);
+
+    const partialCsv = [
+        "Symbol,Side,Date,Quantity,Price",
+        "PARTIAL,BUY,2026-02-01,10,100",
+        "PARTIAL,SELL,2026-02-02,4,120",
+        "PARTIAL,BUY,2026-02-03,6,140",
+        "PARTIAL,SELL,2026-02-04,2,150",
+    ].join("\n");
+    const partialPreview = await importExport.previewImportAction(partialCsv, "csv");
+    assert.equal(partialPreview.success, true);
+    assert.equal(partialPreview.campaigns[0].closeEvents?.length, 3);
+    const partialImport = await importExport.importTradesAction(partialCsv, "csv", true);
+    assert.equal(partialImport.success, true);
+    const [partialStored] = await db.select().from(TradeTable);
+    assert.equal(partialStored.isActiveTrade, true);
+    assert.equal(partialStored.quantity, "10");
+    assert.equal(partialStored.result, null);
+    assert.deepEqual(partialStored.closeEvents, partialPreview.campaigns[0].closeEvents);
+    assert.equal(getTradeSummary("total", partialImport.trades!).total, 140);
+
+    const partialBackup = await importExport.exportFullBackupAction();
+    const partialSections = backupSections(partialBackup);
+    assert.equal((await importExport.importTradesAction(partialBackup, "json", true)).success, true);
+    assert.deepEqual(backupSections(await importExport.exportFullBackupAction()), partialSections,
+        "JSON backup round trip preserves open campaign event history");
+    const exportedCsv = await importExport.exportTradesCSVAction();
+    assert.equal((await importExport.importTradesAction(exportedCsv, "csv", true)).success, true);
+    assert.deepEqual((await db.select().from(TradeTable))[0].closeEvents, partialStored.closeEvents,
+        "CSV export/import preserves partial exits and additions");
+
+    const { adjustTradePosition } = await import("@/server/actions/trades");
+    const finalClose = await adjustTradePosition(partialStored.id, {
+        adjustQty: "-10",
+        adjustPrice: "150",
+        adjustDate: "2026-02-05",
+        adjustTime: "16:00:00",
+    });
+    assert.equal(finalClose?.error, false, "an imported campaign supports further position adjustments");
+    assert.equal(finalClose?.updatedTrade?.isActiveTrade, false);
+    assert.equal(finalClose?.updatedTrade?.quantity, "0");
+    assert.equal(finalClose?.updatedTrade?.quantitySold, "16");
+    assert.equal(finalClose?.updatedTrade?.result, "440",
+        "final close replays the imported VWAP, additions and earlier realized results");
+
     const validReplace = await importExport.importTradesAction(VALID_CSV, "csv", true);
     assert.equal(validReplace.success, true, "valid CSV replace succeeds");
     assert.deepEqual(
@@ -290,7 +394,7 @@ async function run(): Promise<void> {
         "valid CSV replace applies the expected trade scope"
     );
 
-    console.log("qa-import: invalid-input preservation, rollback, and full-backup round trip passed");
+    console.log("qa-import: validation, rollback, legacy merge/replace, and open-event JSON/CSV round trips passed");
 }
 
 run()

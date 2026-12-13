@@ -1,3 +1,4 @@
+import { useId } from "react";
 import {
     Table,
     TableHeader,
@@ -36,23 +37,24 @@ function RuleTable({
     rules: Rule[];
     checkedRules?: string[];
 }) {
+    const headingId = useId();
     const hasChecklist = checkedRules !== undefined;
 
     return (
-        <section className="min-w-0 flex-1" aria-labelledby={`${title}-heading`}>
+        <section className="min-w-0 flex-1" aria-labelledby={headingId}>
             <div className="flex items-baseline justify-between gap-3 py-3">
-                <h3 id={`${title}-heading`} className="text-[13px] font-medium text-zinc-700">
+                <h3 id={headingId} className="text-[13px] font-medium text-zinc-700">
                     {title}
                 </h3>
-                <span className="text-xs text-zinc-500">{rules.length}</span>
+                <span className="text-xs text-zinc-500 font-mono tabular-nums">{rules.length}</span>
             </div>
             {rules.length > 0 ? (
                 <Table>
                     <TableHeader>
                         <TableRow className="hover:bg-transparent">
-                            {hasChecklist && <TableHead className="w-10" aria-label="Followed" />}
+                            {hasChecklist && <TableHead className="w-24">Status</TableHead>}
                             <TableHead>Rule</TableHead>
-                                    <TableHead className="w-24 text-right pr-3">Priority</TableHead>
+                            <TableHead className="w-24 text-right pr-3">Priority</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -63,11 +65,18 @@ function RuleTable({
                                     {hasChecklist && (
                                         <TableCell>
                                             <span
-                                                aria-label={isChecked ? "Rule followed" : "Rule not followed"}
-                                                className={`inline-block h-2 w-2 rounded-full ${
-                                                    isChecked ? "bg-emerald-500" : "bg-zinc-300"
+                                                className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                                                    isChecked ? "text-emerald-700" : "text-zinc-500"
                                                 }`}
-                                            />
+                                            >
+                                                <span
+                                                    aria-hidden="true"
+                                                    className={`inline-block h-2 w-2 rounded-full ${
+                                                        isChecked ? "bg-emerald-600" : "bg-zinc-300"
+                                                    }`}
+                                                />
+                                                {isChecked ? "Followed" : "Skipped"}
+                                            </span>
                                         </TableCell>
                                     )}
                                     <TableCell className="text-[13px] text-zinc-700 whitespace-normal break-words">

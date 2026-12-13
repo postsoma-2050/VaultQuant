@@ -1,5 +1,6 @@
 import { Trades } from "@/types";
 import dayjs from "dayjs";
+import { getCloseEventResult, parseRealizedResult } from "./realizedResult";
 
 type TradeDetails = { result: number; win: number; lost: number };
 
@@ -35,14 +36,15 @@ export function getTradeDetailsForEachDay(data: Trades[]): {
             // Process partial closes and adjustments (closeEvents) - each on its own date
             if (trade.closeEvents && trade.closeEvents.length > 0) {
                 for (const event of trade.closeEvents) {
-                    if (!event.date || event.result === undefined || !Number.isFinite(event.result)) continue;
+                    const result = getCloseEventResult(event);
+                    if (!event.date || result === undefined) continue;
                     const dateKey = getDateKey(event.date);
-                    addTradeToDay(acc, dateKey, event.result);
+                    addTradeToDay(acc, dateKey, result);
                 }
             } else if (trade.closeDate) {
                 // Legacy close without closeEvents
-                const numericResult = Number(trade.result);
-                if (Number.isFinite(numericResult) && numericResult !== 0) {
+                const numericResult = parseRealizedResult(trade.result);
+                if (numericResult !== undefined) {
                     const dateKey = getDateKey(trade.closeDate);
                     addTradeToDay(acc, dateKey, numericResult);
                 }

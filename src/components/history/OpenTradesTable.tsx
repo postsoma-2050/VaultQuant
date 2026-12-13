@@ -24,7 +24,9 @@ import { toast } from "sonner";
 import {
     aggregateOpenPositions,
     calculatePositionPnL,
+    PositionEventTimelineItem,
 } from "@/features/positions/aggregatePositions";
+import { parseCalendarDate } from "@/features/history/sortTrades";
 
 type OpenTradesTableProps = {
     trades: Trades[];
@@ -67,12 +69,13 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
     const dispatch = useAppDispatch();
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [tradeToDelete, setTradeToDelete] = useState<Trades | null>(null);
+    const [eventToDelete, setEventToDelete] = useState<{ event: PositionEventTimelineItem; symbolName: string } | null>(null);
     const [expandedPositionKey, setExpandedPositionKey] = useState<string | null>(null);
     const [openManageMenuKey, setOpenManageMenuKey] = useState<string | null>(null);
+    const [selectedLots, setSelectedLots] = useState<Record<string, string>>({});
     const [adjustSheetState, setAdjustSheetState] = useState<{ trade: Trades; mode: "add" | "reduce" | "close" } | null>(null);
     const [editInitialTrade, setEditInitialTrade] = useState<Trades | null>(null);
     const [tradeNotesTrade, setTradeNotesTrade] = useState<Trades | null>(null);
-    const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
     const { handleDeleteOpenTrade } = useDeleteOpenTrade();
 
     const aggregatedPositions = useMemo(() => {
@@ -83,7 +86,7 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
         return [...new Set(aggregatedPositions.map((p) => p.symbolName))];
     }, [aggregatedPositions]);
 
-    const { prices, loading, lastUpdated } = useMarketPrices(symbols);
+    const { prices, loading, lastUpdated, error, refetch } = useMarketPrices(symbols);
     const [relativeTime, setRelativeTime] = useState("Just now");
 
     useEffect(() => {
@@ -121,6 +124,8 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
     let totalPositionCost = 0;
     let totalPositionValue = 0;
     let totalUnrealizedPnL = 0;
+    let pricedPositionsCount = 0;
+    let unpricedPositionsCount = 0;
 
     for (const pos of aggregatedPositions) {
         const markPrice = prices[pos.symbolName] ?? null;
@@ -129,10 +134,22 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
         totalPositionValue += marketValue;
         if (pnl !== null) {
             totalUnrealizedPnL += pnl;
+            pricedPositionsCount += 1;
+        } else {
+            unpricedPositionsCount += 1;
         }
     }
 
     const totalROIPercent = totalPositionCost > 0 ? (totalUnrealizedPnL / totalPositionCost) * 100 : 0;
+    const quoteStatus = loading && !lastUpdated
+        ? { dot: "bg-zinc-400", label: "Loading quotes" }
+        : error && !lastUpdated
+        ? { dot: "bg-amber-500", label: "Quotes unavailable" }
+        : error
+        ? { dot: "bg-amber-500", label: "Partial quotes" }
+        : lastUpdated
+        ? { dot: "bg-emerald-600", label: "Prices current" }
+        : { dot: "bg-zinc-400", label: "Quotes unavailable" };
 
     return (
         <div className="flex flex-col gap-4 pt-2 w-full min-w-0">
@@ -140,21 +157,33 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                 <div className="border border-zinc-200 rounded-lg p-4 bg-white">
                     <div className="flex items-center justify-between">
                         <p className="text-[13px] font-medium text-zinc-500">Open positions</p>
-                        <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
-                            <span className={`w-1.5 h-1.5 rounded-full ${lastUpdated ? "bg-emerald-500" : "bg-zinc-300"}`} aria-hidden="true" />
-                            {lastUpdated ? "Prices current" : "Prices unavailable"}
+                        <span className="inline-flex items-center gap-1.5 text-xs text-zinc-600">
+                            <span className={`w-1.5 h-1.5 rounded-full ${quoteStatus.dot}`} aria-hidden="true" />
+                            {quoteStatus.label}
                         </span>
                     </div>
                     <div className="flex items-baseline gap-2 mt-2">
                         <p className="text-2xl font-semibold text-zinc-900 font-mono tabular-nums">
                             {aggregatedPositions.length}
                         </p>
-                        <div className="flex items-center gap-1 text-xs text-zinc-500">
-                            <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin text-blue-500" : ""}`} />
+                        <button
+                            type="button"
+                            onClick={refetch}
+                            disabled={loading}
+                            aria-label="Refresh live market quotes"
+                            className="inline-flex min-h-6 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-600 transition-colors hover:text-zinc-900 disabled:opacity-60"
+                        >
+                            <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin text-zinc-700" : ""}`} aria-hidden="true" />
                             <span>
-                                {lastUpdated ? `Updated ${relativeTime}` : "Connecting..."}
+                                {loading
+                                    ? "Refreshing..."
+                                    : lastUpdated
+                                    ? `Updated ${relativeTime}`
+                                    : error
+                                    ? "Retry quotes"
+                                    : "Connecting..."}
                             </span>
-                        </div>
+                        </button>
                     </div>
                 </div>
 
@@ -165,123 +194,171 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                             Cost {formatCurrency(totalPositionCost)}
                         </span>
                     </div>
-                    <p className="text-2xl font-semibold text-zinc-900 font-mono tabular-nums mt-1.5">
-                        {formatCurrency(totalPositionValue)}
-                    </p>
+                    {pricedPositionsCount === 0 ? (
+                        <p className="text-2xl font-semibold text-zinc-500 mt-1.5">
+                            {loading ? "Loading..." : "Unavailable"}
+                        </p>
+                    ) : (
+                        <>
+                            <p className="text-2xl font-semibold text-zinc-900 font-mono tabular-nums mt-1.5">
+                                {formatCurrency(totalPositionValue)}
+                            </p>
+                            {unpricedPositionsCount > 0 && (
+                                <p className="text-xs text-amber-700 mt-0.5">
+                                    {unpricedPositionsCount} unpriced {unpricedPositionsCount === 1 ? "position" : "positions"} shown at cost
+                                </p>
+                            )}
+                        </>
+                    )}
                 </div>
 
                 <div className="border border-zinc-200 rounded-lg p-4 bg-white">
                     <div className="flex items-center justify-between">
-                        <p className="text-[13px] font-medium text-zinc-500">Unrealized P/L</p>
-                        {totalPositionCost > 0 && (
+                        <p className="text-[13px] font-medium text-zinc-500">Unrealized P&amp;L</p>
+                        {pricedPositionsCount > 0 && totalPositionCost > 0 && (
                             <span className={`text-xs font-medium font-mono tabular-nums ${
-                                totalUnrealizedPnL >= 0 
+                                totalUnrealizedPnL > 0
                                     ? "text-emerald-700"
-                                    : "text-rose-700"
+                                    : totalUnrealizedPnL < 0
+                                    ? "text-rose-700"
+                                    : "text-zinc-700"
                             }`}>
-                                {totalUnrealizedPnL >= 0 ? "+" : ""}{totalROIPercent.toFixed(2)}%
+                                {totalUnrealizedPnL > 0 ? "+" : ""}{totalROIPercent.toFixed(2)}%
                             </span>
                         )}
                     </div>
-                    <p className={`text-2xl font-semibold font-mono tabular-nums mt-1.5 ${totalUnrealizedPnL >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-                        {formatCurrency(totalUnrealizedPnL, true)}
-                    </p>
+                    {pricedPositionsCount === 0 ? (
+                        <p className="text-2xl font-semibold text-zinc-500 mt-1.5">
+                            {loading ? "Loading..." : "Unavailable"}
+                        </p>
+                    ) : (
+                        <p className={`text-2xl font-semibold font-mono tabular-nums mt-1.5 ${
+                            totalUnrealizedPnL > 0
+                                ? "text-emerald-700"
+                                : totalUnrealizedPnL < 0
+                                ? "text-rose-700"
+                                : "text-zinc-700"
+                        }`}>
+                            {formatCurrency(totalUnrealizedPnL, true)}
+                        </p>
+                    )}
                 </div>
             </div>
 
-            <div className="border border-zinc-200 rounded-lg bg-white overflow-hidden w-full min-w-0 max-w-none">
-                <div className="grid grid-cols-20 gap-2 px-3 py-2.5 bg-zinc-50 border-b border-zinc-200 text-xs font-medium text-zinc-500 w-full">
-                    <div className="col-span-8 xl:col-span-4">Position / Symbol</div>
-                    <div className="col-span-3 text-center hidden xl:block">Avg Entry (VWAP)</div>
-                    <div className="col-span-3 text-center hidden xl:block">Mark Price</div>
-                    <div className="col-span-2 text-right pr-3 hidden xl:block">Total Qty</div>
-                    <div className="col-span-7 xl:col-span-3 text-right pr-3">Unreal. P&amp;L (%)</div>
-                    <div className="col-span-5 xl:col-span-5 text-right">Actions</div>
-                </div>
+            <div className="space-y-1.5 w-full min-w-0">
+                <div className="border border-zinc-200 rounded-lg bg-white overflow-x-auto w-full min-w-0 max-w-none">
+                    <div className="min-w-[960px] w-full">
+                        <div className="grid grid-cols-20 gap-2 px-3 py-2.5 bg-zinc-50 border-b border-zinc-200 text-xs font-medium text-zinc-600 w-full">
+                            <div className="col-span-4">Position / Symbol</div>
+                            <div className="col-span-3 text-center">Avg Entry (VWAP)</div>
+                            <div className="col-span-2 text-center">Mark Price</div>
+                            <div className="col-span-2 text-right pr-3">Total Qty</div>
+                            <div className="col-span-3 text-right pr-3">Unreal. P&amp;L (%)</div>
+                            <div className="col-span-6 text-right">Actions</div>
+                        </div>
 
-                <div className="divide-y divide-zinc-100 w-full">
-                    {aggregatedPositions.map((pos) => {
-                        const isExpanded = expandedPositionKey === pos.key;
-                        const currentPrice = prices[pos.symbolName] ?? null;
-                        const { pnl, pnlPercent } = calculatePositionPnL(pos, currentPrice);
-                        const isBuy = pos.positionType === "buy";
-                        const primaryTrade = pos.primaryTrade;
+                        <div className="divide-y divide-zinc-100 w-full">
+                            {aggregatedPositions.map((pos) => {
+                                const isExpanded = expandedPositionKey === pos.key;
+                                const currentPrice = prices[pos.symbolName] ?? null;
+                                const { pnl, pnlPercent } = calculatePositionPnL(pos, currentPrice);
+                                const isBuy = pos.positionType === "buy";
+                                const selectedLotIndex = pos.constituentTrades.findIndex((trade) => trade.id === selectedLots[pos.key]);
+                                const activeLotIdx = selectedLotIndex >= 0 ? selectedLotIndex : 0;
+                                const primaryTrade = pos.constituentTrades[activeLotIdx] ?? pos.primaryTrade;
+                                const parsedOpenDate = parseCalendarDate(pos.openDate);
 
-                        return (
-                            <div key={pos.key} className="hover:bg-zinc-50/80 transition-colors w-full">
-                                <div
-                                    className="grid grid-cols-20 gap-2 px-3 py-3 items-center w-full"
-                                >
-                                    <div className="col-span-8 xl:col-span-4 flex min-w-0 items-center gap-2">
-                                        <button
-                                            type="button"
-                                            aria-expanded={isExpanded}
-                                            aria-label={`${isExpanded ? "Collapse" : "Expand"} ${pos.symbolName} position details`}
-                                            onClick={() => toggleExpanded(pos.key)}
-                                            className="shrink-0 rounded p-0.5 text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
-                                        >
-                                            {isExpanded ? (
-                                                <ChevronDown className="w-4 h-4" aria-hidden="true" />
-                                            ) : (
-                                                <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                                            )}
-                                        </button>
-                                        <span className={`font-mono text-xs font-semibold shrink-0 ${isBuy ? "text-emerald-700" : "text-rose-700"}`}>
-                                            {isBuy ? "Long" : "Short"}
-                                        </span>
-                                        <div className="flex flex-col min-w-0">
-                                            <div className="flex items-center gap-1.5 min-w-0">
-                                                <span className="font-semibold text-[13px] text-zinc-900 truncate">
-                                                    {pos.symbolName}
+                                return (
+                                    <div key={pos.key} className="hover:bg-zinc-50/80 transition-colors w-full">
+                                        <div className="grid grid-cols-20 gap-2 px-3 py-3 items-center w-full">
+                                            <div className="col-span-4 flex min-w-0 items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    aria-expanded={isExpanded}
+                                                    aria-label={`${isExpanded ? "Collapse" : "Expand"} ${pos.symbolName} position details`}
+                                                    onClick={() => toggleExpanded(pos.key)}
+                                                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+                                                >
+                                                    {isExpanded ? (
+                                                        <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                                                    ) : (
+                                                        <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                                                    )}
+                                                </button>
+                                                <span className={`font-mono text-xs font-semibold shrink-0 ${isBuy ? "text-emerald-700" : "text-rose-700"}`}>
+                                                    {isBuy ? "Long" : "Short"}
                                                 </span>
-                                                {pos.allEvents.length > 1 && (
-                                                    <span className="text-xs text-zinc-500 shrink-0">
-                                                        {pos.allEvents.length} events
-                                                    </span>
+                                                <div className="flex flex-col min-w-0">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        <span className="font-semibold text-[13px] text-zinc-900 truncate">
+                                                            {pos.symbolName}
+                                                        </span>
+                                                        {pos.allEvents.length > 1 && (
+                                                            <span className="text-xs text-zinc-500 shrink-0">
+                                                                {pos.allEvents.length} events
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {parsedOpenDate && (
+                                                        <span className="text-xs text-zinc-500 font-mono tabular-nums">
+                                                            {new Intl.DateTimeFormat("en-US", { day: "2-digit", month: "short" }).format(parsedOpenDate)}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="col-span-3 text-center text-[13px] font-mono tabular-nums text-zinc-700 font-semibold">
+                                                ${formatPrice(pos.avgEntryPrice)}
+                                            </div>
+
+                                            <div className="col-span-2 text-center text-[13px] font-mono tabular-nums text-zinc-700">
+                                                {currentPrice !== null ? (
+                                                    <span>${formatPrice(currentPrice)}</span>
+                                                ) : (
+                                                    <span className="text-xs text-zinc-600">{loading ? "Loading..." : "Unavailable"}</span>
                                                 )}
                                             </div>
-                                            <span className="text-xs text-zinc-500 xl:hidden">
-                                                {new Intl.DateTimeFormat("en-US", { day: "2-digit", month: "short" }).format(new Date(pos.openDate))}
-                                            </span>
-                                        </div>
-                                    </div>
 
-                                    <div className="col-span-3 hidden xl:block text-center text-[13px] font-mono tabular-nums text-zinc-700 font-semibold">
-                                        ${formatPrice(pos.avgEntryPrice)}
-                                    </div>
-
-                                    <div className="col-span-3 hidden xl:block text-center text-[13px] font-mono tabular-nums text-zinc-700">
-                                        {currentPrice !== null ? (
-                                            <span>${formatPrice(currentPrice)}</span>
-                                        ) : (
-                                            <span className="text-zinc-300">—</span>
-                                        )}
-                                    </div>
-
-                                    <div className="col-span-2 hidden xl:block text-right pr-3 text-[13px] font-mono tabular-nums text-zinc-700">
-                                        {formatQty(pos.totalQuantity)}
-                                    </div>
-
-                                    <div className="col-span-7 xl:col-span-3 text-right pr-3 text-[13px] font-mono tabular-nums">
-                                        {pnl !== null && pnlPercent !== null ? (
-                                            <div className="flex flex-col items-end justify-center">
-                                                <span className={`font-semibold ${pnl >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-                                                    {formatCurrency(pnl, true)}
-                                                </span>
-                                                <span className={`text-xs font-medium mt-0.5 ${
-                                                    pnl >= 0 
-                                                        ? "text-emerald-700"
-                                                        : "text-rose-700"
-                                                }`}>
-                                                    {pnlPercent >= 0 ? "+" : ""}{pnlPercent.toFixed(2)}%
-                                                </span>
+                                            <div className="col-span-2 text-right pr-3 text-[13px] font-mono tabular-nums text-zinc-700">
+                                                {formatQty(pos.totalQuantity)}
                                             </div>
-                                        ) : (
-                                            <span className="text-zinc-300">—</span>
-                                        )}
-                                    </div>
 
-                                    <div className="col-span-5 flex items-center justify-end gap-1 shrink-0">
+                                            <div className="col-span-3 text-right pr-3 text-[13px] font-mono tabular-nums">
+                                                {pnl !== null && pnlPercent !== null ? (
+                                                    <div className="flex flex-col items-end justify-center">
+                                                        <span className={`font-semibold ${pnl > 0 ? "text-emerald-700" : pnl < 0 ? "text-rose-700" : "text-zinc-700"}`}>
+                                                            {formatCurrency(pnl, true)}
+                                                        </span>
+                                                        <span className={`text-xs font-medium mt-0.5 ${
+                                                            pnl > 0
+                                                                ? "text-emerald-700"
+                                                                : pnl < 0
+                                                                ? "text-rose-700"
+                                                                : "text-zinc-600"
+                                                        }`}>
+                                                            {pnlPercent > 0 ? "+" : ""}{pnlPercent.toFixed(2)}%
+                                                        </span>
+                                                    </div>
+                                                ) : (
+                                                    <span className="font-sans text-xs text-zinc-600">{loading ? "Loading..." : "Unavailable"}</span>
+                                                )}
+                                            </div>
+
+                                            <div className="col-span-6 flex min-w-0 items-center justify-end gap-1.5 overflow-hidden">
+                                        {pos.isMultiple && (
+                                            <select
+                                                aria-label={`Select lot for ${pos.symbolName}`}
+                                                value={primaryTrade.id}
+                                                onChange={(event) => setSelectedLots((lots) => ({ ...lots, [pos.key]: event.target.value }))}
+                                                className="w-[100px] shrink-0 truncate rounded-md border border-zinc-200 bg-white px-1.5 py-1 text-xs text-zinc-700"
+                                            >
+                                                {pos.constituentTrades.map((trade, index) => (
+                                                    <option key={trade.id} value={trade.id}>
+                                                        Lot {index + 1}: {formatQty(trade.quantity || 0)} ({dayjs(trade.openDate).format("DD MMM")})
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        )}
                                         <button
                                             type="button"
                                             onClick={() => {
@@ -321,8 +398,8 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                                         }}
                                                         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-zinc-700 hover:bg-amber-50 hover:text-amber-800 transition-colors text-left cursor-pointer"
                                                     >
-                                                        <MinusCircle className="w-3.5 h-3.5 text-amber-600" />
-                                                        <span>Reduce Position</span>
+                                                        <MinusCircle className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+                                                        <span>{pos.isMultiple ? `Reduce Lot ${activeLotIdx + 1}` : "Reduce Position"}</span>
                                                     </button>
                                                     <button
                                                         type="button"
@@ -334,8 +411,8 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                                         }}
                                                         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-zinc-700 hover:bg-rose-50 hover:text-rose-800 transition-colors text-left cursor-pointer"
                                                     >
-                                                        <XCircle className="w-3.5 h-3.5 text-rose-600" />
-                                                        <span>Close Position</span>
+                                                        <XCircle className="w-3.5 h-3.5 text-rose-700" aria-hidden="true" />
+                                                        <span>{pos.isMultiple ? `Close Lot ${activeLotIdx + 1}` : "Close Position"}</span>
                                                     </button>
 
                                                     <div className="my-1 border-t border-zinc-100" />
@@ -351,7 +428,7 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                                         className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-zinc-700 hover:bg-zinc-100 transition-colors text-left cursor-pointer"
                                                         title="Correct raw opening baseline"
                                                     >
-                                                        <Pencil className="w-3.5 h-3.5 text-zinc-500" />
+                                                        <Pencil className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
                                                         <span>Edit initial entry</span>
                                                     </button>
 
@@ -366,11 +443,11 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                                         className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-zinc-700 hover:bg-zinc-100 transition-colors text-left cursor-pointer"
                                                     >
                                                         <div className="flex items-center gap-2">
-                                                            <BookOpen className="w-3.5 h-3.5 text-zinc-500" />
+                                                            <BookOpen className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
                                                             <span>Trade Notes</span>
                                                         </div>
                                                         {primaryTrade?.notes && parseTradeNotes(primaryTrade.notes, primaryTrade.openDate, primaryTrade.id).length > 0 && (
-                                                            <span className="text-xs font-medium text-orange-700">
+                                                            <span className="text-xs font-medium text-amber-700">
                                                                 {parseTradeNotes(primaryTrade.notes, primaryTrade.openDate, primaryTrade.id).length}
                                                             </span>
                                                         )}
@@ -387,10 +464,10 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                                                 setDeleteDialogOpen(true);
                                                             }
                                                         }}
-                                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-rose-600 hover:bg-rose-50 transition-colors text-left cursor-pointer"
+                                                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-rose-700 hover:bg-rose-50 transition-colors text-left cursor-pointer"
                                                     >
-                                                        <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                                                        <span>Delete Trade</span>
+                                                        <Trash2 className="w-3.5 h-3.5 text-rose-600" aria-hidden="true" />
+                                                        <span>{pos.isMultiple ? `Delete Lot ${activeLotIdx + 1}` : "Delete Trade"}</span>
                                                     </button>
                                                 </div>
                                             </PopoverContent>
@@ -404,8 +481,8 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                             <div className="flex items-center gap-2">
                                                 <span className="text-xs font-medium text-zinc-600">Actions</span>
                                                 {pos.isMultiple ? (
-                                                    <span className="text-xs text-zinc-500">
-                                                        {pos.constituentTrades.length} lots · changes apply to the primary lot
+                                                    <span className="text-xs text-zinc-600">
+                                                        Selected: <strong className="font-mono text-zinc-900">Lot {activeLotIdx + 1}</strong> ({formatQty(primaryTrade.quantity || 0)} units) · actions apply to this lot
                                                     </span>
                                                 ) : (
                                                     <span className="text-xs text-zinc-500 font-mono">
@@ -419,7 +496,7 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                                     onClick={() => setAdjustSheetState({ trade: primaryTrade, mode: "add" })}
                                                     className="px-2.5 py-1 text-xs font-medium rounded-md bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 flex items-center gap-1 transition-colors"
                                                 >
-                                                    <PlusCircle className="w-3.5 h-3.5" />
+                                                    <PlusCircle className="w-3.5 h-3.5" aria-hidden="true" />
                                                     <span>Add</span>
                                                 </button>
                                                 <button
@@ -427,7 +504,7 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                                     onClick={() => setAdjustSheetState({ trade: primaryTrade, mode: "reduce" })}
                                                     className="px-2.5 py-1 text-xs font-medium rounded-md bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 flex items-center gap-1 transition-colors"
                                                 >
-                                                    <MinusCircle className="w-3.5 h-3.5" />
+                                                    <MinusCircle className="w-3.5 h-3.5" aria-hidden="true" />
                                                     <span>Reduce</span>
                                                 </button>
                                                 <button
@@ -435,7 +512,7 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                                     onClick={() => setAdjustSheetState({ trade: primaryTrade, mode: "close" })}
                                                     className="px-2.5 py-1 text-xs font-medium rounded-md bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 flex items-center gap-1 transition-colors"
                                                 >
-                                                    <XCircle className="w-3.5 h-3.5" />
+                                                    <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
                                                     <span>Close</span>
                                                 </button>
                                                 <button
@@ -443,7 +520,7 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                                     onClick={() => setEditInitialTrade(primaryTrade)}
                                                     className="px-2 py-1 text-xs font-medium rounded-md bg-white hover:bg-zinc-100 text-zinc-700 flex items-center gap-1 transition-colors border border-zinc-200"
                                                 >
-                                                    <Pencil className="w-3 h-3" />
+                                                    <Pencil className="w-3 h-3" aria-hidden="true" />
                                                     <span>Edit entry</span>
                                                 </button>
                                             </div>
@@ -452,27 +529,42 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                         {pos.isMultiple && (
                                             <div className="space-y-1.5">
                                                 <div className="flex items-center gap-1.5">
-                                                    <Layers className="w-3.5 h-3.5 text-zinc-500" />
+                                                    <Layers className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
                                                     <h4 className="text-xs font-medium text-zinc-600">
-                                                        Lots · {pos.constituentTrades.length}
+                                                        Lots · {pos.constituentTrades.length} (click to select)
                                                     </h4>
                                                 </div>
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
-                                                    {pos.constituentTrades.map((trade, idx) => (
-                                                        <div key={trade.id} className="p-2.5 bg-white border border-zinc-200 rounded-md text-xs font-mono space-y-1">
-                                                            <div className="flex items-center justify-between gap-2 text-zinc-500">
-                                                                <span className="truncate">Lot {idx + 1} · {dayjs(trade.openDate).format("DD MMM YYYY")}</span>
-                                                                <span className="text-zinc-500 shrink-0">{trade.openTime || "00:00"}</span>
-                                                            </div>
-                                                            <div className="flex items-baseline justify-between">
-                                                                <span className="font-semibold text-zinc-800">{formatQty(trade.quantity || 0)} units</span>
-                                                                <span className="text-zinc-600">@ ${formatPrice(trade.entryPrice || 0)}</span>
-                                                            </div>
-                                                            <div className="text-xs text-zinc-500 text-right">
-                                                                Cost {formatCurrency((Number(trade.quantity) || 0) * (Number(trade.entryPrice) || 0))}
-                                                            </div>
-                                                        </div>
-                                                    ))}
+                                                    {pos.constituentTrades.map((trade, idx) => {
+                                                        const isSelectedLot = trade.id === primaryTrade.id;
+                                                        return (
+                                                            <button
+                                                                type="button"
+                                                                key={trade.id}
+                                                                onClick={() => setSelectedLots((lots) => ({ ...lots, [pos.key]: trade.id }))}
+                                                                aria-pressed={isSelectedLot}
+                                                                className={`text-left p-2.5 rounded-md text-xs font-mono space-y-1 transition-colors border ${
+                                                                    isSelectedLot
+                                                                        ? "bg-zinc-50 border-zinc-900 ring-1 ring-zinc-900"
+                                                                        : "bg-white border-zinc-200 hover:border-zinc-300"
+                                                                }`}
+                                                            >
+                                                                <div className="flex items-center justify-between gap-2 text-zinc-500">
+                                                                    <span className="truncate font-semibold text-zinc-700">
+                                                                        Lot {idx + 1} · {dayjs(trade.openDate).format("DD MMM YYYY")}
+                                                                    </span>
+                                                                    <span className="text-zinc-500 shrink-0">{trade.openTime || "00:00"}</span>
+                                                                </div>
+                                                                <div className="flex items-baseline justify-between">
+                                                                    <span className="font-semibold text-zinc-800">{formatQty(trade.quantity || 0)} units</span>
+                                                                    <span className="text-zinc-600">@ ${formatPrice(trade.entryPrice || 0)}</span>
+                                                                </div>
+                                                                <div className="text-xs text-zinc-500 text-right">
+                                                                    Cost {formatCurrency((Number(trade.quantity) || 0) * (Number(trade.entryPrice) || 0))}
+                                                                </div>
+                                                            </button>
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                         )}
@@ -480,9 +572,9 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                         <div className="space-y-1.5">
                                             <div className="flex items-center justify-between">
                                                 <div className="flex items-center gap-1.5">
-                                                    <Calendar className="w-3.5 h-3.5 text-zinc-500" />
-                                                    <h4 className="text-xs font-medium text-zinc-500">
-                                                        Timeline · {pos.allEvents.length} {pos.allEvents.length === 1 ? 'event' : 'events'}
+                                                    <Calendar className="w-3.5 h-3.5 text-zinc-500" aria-hidden="true" />
+                                                    <h4 className="text-xs font-medium text-zinc-600">
+                                                        Timeline · {pos.allEvents.length} {pos.allEvents.length === 1 ? "event" : "events"}
                                                     </h4>
                                                 </div>
                                                 <span className="text-xs font-medium text-zinc-500 font-mono">
@@ -494,6 +586,15 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                                 {pos.allEvents.map((event, index) => {
                                                     const isScaleIn = event.eventType === "add" || event.isInitialOpen;
                                                     const isFullClose = event.eventType === "close";
+                                                    const parsedEventDate = parseCalendarDate(event.date);
+                                                    const lotIndex = pos.isMultiple
+                                                        ? pos.constituentTrades.findIndex((t) => t.id === event.tradeId)
+                                                        : -1;
+                                                    const hasPersistedEventId = Boolean(
+                                                        !event.isInitialOpen &&
+                                                        event.id &&
+                                                        !event.id.startsWith(`event-${event.tradeId}-`)
+                                                    );
 
                                                     return (
                                                         <div 
@@ -501,16 +602,23 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                                                             className="grid grid-cols-12 gap-2 py-2 text-xs font-mono tabular-nums bg-white rounded-md px-3 border border-zinc-200 items-center"
                                                         >
                                                             <div className="col-span-3 text-zinc-600 font-sans">
-                                                                {new Intl.DateTimeFormat("en-US", {
-                                                                    day: "2-digit",
-                                                                    month: "short",
-                                                                    year: "numeric",
-                                                                }).format(new Date(event.date))}
+                                                                {parsedEventDate
+                                                                    ? new Intl.DateTimeFormat("en-US", {
+                                                                          day: "2-digit",
+                                                                          month: "short",
+                                                                          year: "numeric",
+                                                                      }).format(parsedEventDate)
+                                                                    : event.date}
                                                                 <span className="ml-1 text-xs text-zinc-500 font-mono">{event.time}</span>
+                                                                {lotIndex >= 0 && (
+                                                                    <span className="ml-1.5 text-xs font-mono text-zinc-600">
+                                                                        · Lot {lotIndex + 1}
+                                                                    </span>
+                                                                )}
                                                             </div>
 
                                                             <div className="col-span-3 text-zinc-700">
-                                                                <span className="text-zinc-400">@ </span>
+                                                                <span className="text-zinc-600">@ </span>
                                                                 ${formatPrice(event.price)}
                                                             </div>
 
@@ -536,37 +644,23 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
 
                                                             <div className="col-span-3 flex items-center gap-1.5 justify-end font-semibold">
                                                                 {event.result !== undefined && event.result !== 0 ? (
-                                                                    <span className={event.result >= 0 ? "text-emerald-600" : "text-rose-600"}>
+                                                                    <span className={event.result > 0 ? "text-emerald-700" : "text-rose-700"}>
                                                                         {formatCurrency(event.result, true)}
                                                                     </span>
                                                                 ) : (
-                                                                    <span className="text-zinc-300 font-normal">—</span>
+                                                                    <span className="font-normal text-zinc-600">—</span>
                                                                 )}
-                                                                {!event.isInitialOpen && event.id && (
+                                                                {hasPersistedEventId && (
                                                                     <button
                                                                         type="button"
-                                                                        disabled={deletingEventId === event.id}
-                                                                        onClick={async (e) => {
+                                                                        onClick={(e) => {
                                                                             e.stopPropagation();
-                                                                            if (!event.id) return;
-                                                                            setDeletingEventId(event.id);
-                                                                            try {
-                                                                                const res = await deletePositionEvent(event.tradeId, event.id);
-                                                                                if (res?.updatedTrade) {
-                                                                                    dispatch(updateTradeInList(res.updatedTrade));
-                                                                                    dispatch(updateTradeInFilteredList(res.updatedTrade));
-                                                                                    toast.success("Adjustment event deleted!");
-                                                                                }
-                                                                            } catch {
-                                                                                toast.error("Failed to delete adjustment event.");
-                                                                            } finally {
-                                                                                setDeletingEventId(null);
-                                                                            }
+                                                                            setEventToDelete({ event, symbolName: pos.symbolName });
                                                                         }}
-                                                                        className="p-1 rounded hover:bg-red-50 text-zinc-400 hover:text-red-600 transition-colors ml-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                                                                        className="ml-1 flex h-6 w-6 items-center justify-center rounded text-zinc-500 transition-colors hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                                                                         aria-label={`Delete ${event.eventType} event for ${pos.symbolName}`}
                                                                     >
-                                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                                                     </button>
                                                                 )}
                                                             </div>
@@ -580,7 +674,12 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                             </div>
                         );
                     })}
+                        </div>
+                    </div>
                 </div>
+                <p className="text-xs text-zinc-500 px-1 xl:hidden">
+                    Scroll horizontally inside the table to view entry price, mark price, and quantity.
+                </p>
             </div>
 
             {/* Delete Trade Confirmation Dialog */}
@@ -592,8 +691,39 @@ export const OpenTradesTable = ({ trades }: OpenTradesTableProps) => {
                         if (!open) setTradeToDelete(null);
                     }}
                     symbolName={tradeToDelete.symbolName}
+                    message={`Are you sure you want to delete "${tradeToDelete.symbolName}" (${formatQty(tradeToDelete.quantity || 0)} shares opened ${dayjs(tradeToDelete.openDate).format("DD MMM YYYY")})?`}
                     onConfirm={async () => {
                         return handleDeleteOpenTrade(tradeToDelete.id);
+                    }}
+                />
+            )}
+
+            {/* Delete Timeline Adjustment Event Confirmation Dialog */}
+            {eventToDelete && (
+                <DeleteTradeDialog
+                    isOpen={Boolean(eventToDelete)}
+                    onOpenChange={(open) => {
+                        if (!open) setEventToDelete(null);
+                    }}
+                    symbolName={eventToDelete.symbolName}
+                    message={`Are you sure you want to delete this ${eventToDelete.event.eventType} event (${formatQty(eventToDelete.event.quantity)} units @ $${formatPrice(eventToDelete.event.price)} on ${eventToDelete.event.date})?`}
+                    onConfirm={async () => {
+                        const { event } = eventToDelete;
+                        if (!event.id) return false;
+                        try {
+                            const res = await deletePositionEvent(event.tradeId, event.id);
+                            if (res?.updatedTrade) {
+                                dispatch(updateTradeInList(res.updatedTrade));
+                                dispatch(updateTradeInFilteredList(res.updatedTrade));
+                                toast.success("Adjustment event deleted!");
+                                return true;
+                            }
+                            toast.error(res?.message || "Failed to delete adjustment event.");
+                            return false;
+                        } catch {
+                            toast.error("Failed to delete adjustment event.");
+                            return false;
+                        }
                     }}
                 />
             )}

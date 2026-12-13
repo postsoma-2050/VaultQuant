@@ -33,9 +33,9 @@ export default async function Home({
     return (
         <Suspense
             fallback={
-                <div className="flex items-center justify-center h-screen bg-zinc-950 text-white font-mono">
+                <div className="flex items-center justify-center h-screen bg-zinc-950 text-white text-sm">
                     <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+                        <span className="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true" />
                         Loading VaultQuant...
                     </div>
                 </div>

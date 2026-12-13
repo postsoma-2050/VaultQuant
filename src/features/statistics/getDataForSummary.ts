@@ -1,4 +1,5 @@
 import { Trades } from "@/types";
+import { getCloseEventResult, parseRealizedResult } from "@/features/calendar/realizedResult";
 
 interface DensePoint {
     date: Date;
@@ -25,23 +26,22 @@ export type AnalyticsClose = {
 
 /** Parses a local date & time without UTC time-zone shifts. */
 export function parseStatisticsDate(dateStr: string, timeStr: string = "00:00"): Date {
-    if (!dateStr) return new Date();
-    const datePart = dateStr.split("T")[0];
-    const [y, m, d] = datePart.split("-").map(Number);
+    const datePart = (dateStr || "").split("T")[0];
     const timeClean = (timeStr || "00:00").trim();
-    const [h, min] = timeClean.split(":").map(Number);
-    return new Date(
-        y, 
-        m - 1, 
-        d, 
-        isNaN(h) ? 0 : h, 
-        isNaN(min) ? 0 : min
-    );
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart) || !/^\d{1,2}:\d{2}(:\d{2})?$/.test(timeClean)) {
+        return new Date(NaN);
+    }
+    const [y, m, d] = datePart.split("-").map(Number);
+    const [h, min, sec = 0] = timeClean.split(":").map(Number);
+    if (h > 23 || min > 59 || sec > 59) return new Date(NaN);
+    const date = new Date(y, m - 1, d, h, min, sec);
+    return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d
+        ? date : new Date(NaN);
 }
 
 export function isDateInAnalyticsRange(date: Date, range?: AnalyticsRange): boolean {
-    if (!range?.start && !range?.end) return true;
     if (!Number.isFinite(date.getTime())) return false;
+    if (!range?.start && !range?.end) return true;
     if (range.start && date < range.start) return false;
     if (range.end && date > range.end) return false;
     return true;
@@ -57,9 +57,8 @@ export function getAnalyticsCloses(
         if (trade.closeEvents && trade.closeEvents.length > 0) {
             for (const [index, event] of trade.closeEvents.entries()) {
                 if (!event.date) continue;
-                const quantityChange =
-                    event.quantityChange ?? -(event.quantitySold ?? 0);
-                if (quantityChange >= 0) continue;
+                const result = getCloseEventResult(event);
+                if (result === undefined) continue;
 
                 const date = parseStatisticsDate(event.date, event.time);
                 if (!isDateInAnalyticsRange(date, range)) continue;
@@ -67,8 +66,8 @@ export function getAnalyticsCloses(
                 closes.push({
                     id: event.id || `${trade.id}-event-${index}`,
                     date: event.date,
-                    time: event.time || "00:00",
-                    result: Number(event.result) || 0,
+                    time: event.time || "",
+                    result,
                     symbolName: trade.symbolName,
                     positionType: trade.positionType,
                     source: "event",
@@ -76,14 +75,16 @@ export function getAnalyticsCloses(
                 });
             }
         } else if (trade.closeDate) {
+            const result = parseRealizedResult(trade.result);
+            if (result === undefined) continue;
             const date = parseStatisticsDate(trade.closeDate, trade.closeTime);
             if (!isDateInAnalyticsRange(date, range)) continue;
 
             closes.push({
                 id: `legacy-${trade.id}`,
                 date: trade.closeDate,
-                time: trade.closeTime || "00:00",
-                result: Number(trade.result) || 0,
+                time: trade.closeTime || "",
+                result,
                 symbolName: trade.symbolName,
                 positionType: trade.positionType,
                 source: "legacy",
@@ -118,13 +119,13 @@ export function scopeTradesToAnalyticsRange(
                     parseStatisticsDate(event.date, event.time),
                     range
                 );
-                return inRange && (event.quantityChange ?? -(event.quantitySold ?? 0)) < 0;
+                return inRange && getCloseEventResult(event) !== undefined;
             });
             return closeEvents.length > 0 ? [{ ...trade, closeEvents }] : [];
         }
 
         if (trade.closeDate) {
-            return isDateInAnalyticsRange(
+            return parseRealizedResult(trade.result) !== undefined && isDateInAnalyticsRange(
                 parseStatisticsDate(trade.closeDate, trade.closeTime),
                 range
             )
@@ -152,7 +153,6 @@ export function getDataForSummaryChartGridPageOne(
 
     const initialCapital = parseFloat(capital || "0") || 0;
     const realisedEvents: DensePoint[] = getAnalyticsCloses(trades, range)
-        .filter((close) => close.result !== 0)
         .map((close) => ({
             date: parseStatisticsDate(close.date, close.time),
             timeStr: close.time,
@@ -257,30 +257,10 @@ export function getOtherDataForGridPageOne(
         (earliest, t) => (t.openDate < earliest ? t.openDate : earliest),
         scopedTrades[0]?.openDate || ""
     );
-    const totalMonthFromFirstTrade = calculateMonthsDifference(earliestOpenDate);
+    const totalMonthFromFirstTrade = calculateMonthsDifference(earliestOpenDate, range);
 
-    const closedBuyWithTimeCount = closedBuyTrades.filter(
-        (close) => Boolean(close.time)
-    ).length;
-    const closedSellWithTimeCount = closedSellTrades.filter(
-        (close) => Boolean(close.time)
-    ).length;
-
-    const averageTimeInBuyPosition =
-        closedBuyWithTimeCount > 0
-            ? Math.floor(
-                  calculateTotalTimeInPositionHours(scopedTrades, "buy") /
-                      closedBuyWithTimeCount
-              )
-            : 0;
-
-    const averageTimeInSellPosition =
-        closedSellWithTimeCount > 0
-            ? Math.floor(
-                  calculateTotalTimeInPositionHours(scopedTrades, "sell") /
-                      closedSellWithTimeCount
-              )
-            : 0;
+    const averageTimeInBuyPosition = averageHoldingHours(closedBuyTrades);
+    const averageTimeInSellPosition = averageHoldingHours(closedSellTrades);
 
     const sequenceProfitLost = sequenceOfProfitableLostCloses(analyticsCloses);
 
@@ -327,51 +307,28 @@ export function getOtherDataForGridPageOne(
     };
 }
 
-function calculateMonthsDifference(openDateString: string) {
-    if (!openDateString) return 0;
-    const openDate = new Date(openDateString);
-    const today = new Date();
+function calculateMonthsDifference(openDateString: string, range?: AnalyticsRange) {
+    const openDate = range?.start ?? parseStatisticsDate(openDateString);
+    const today = range?.end ?? new Date();
+    if (!Number.isFinite(openDate.getTime()) || !Number.isFinite(today.getTime())) return 1;
 
     const yearDifference = today.getFullYear() - openDate.getFullYear();
     const monthDifference = today.getMonth() - openDate.getMonth();
 
     const totalMonths = yearDifference * 12 + monthDifference;
 
-    return totalMonths;
+    return Math.max(1, totalMonths);
 }
 
-function calculateTotalTimeInPositionHours(
-    trades: Trades[],
-    filter: "buy" | "sell"
-): number {
-    if (trades.length === 0) return 0;
-    const filteredTrades = trades.filter(
-        (trade): trade is Trades & { closeDate: string; closeTime: string } =>
-            trade.positionType === filter &&
-            Boolean(trade.closeDate) &&
-            Boolean(trade.closeTime)
-    );
-
-    const totalTimeInPositionHours = filteredTrades.reduce((acc, trade) => {
-        const openDatePart = trade.openDate.split("T")[0];
-        const closeDatePart = trade.closeDate.split("T")[0];
-
-        const [openHour, openMinute] = trade.openTime.split(":").map(Number);
-        const [closeHour, closeMinute] = trade.closeTime.split(":").map(Number);
-
-        const openDateTime = new Date(openDatePart);
-        openDateTime.setHours(openHour, openMinute, 0, 0);
-
-        const closeDateTime = new Date(closeDatePart);
-        closeDateTime.setHours(closeHour, closeMinute, 0, 0);
-
-        const diffMs = closeDateTime.getTime() - openDateTime.getTime();
-        const diffHours = diffMs / (1000 * 60 * 60);
-
-        return acc + diffHours;
-    }, 0);
-
-    return totalTimeInPositionHours;
+function averageHoldingHours(closes: AnalyticsClose[]): number {
+    const durations = closes.flatMap((close) => {
+        if (!close.time.trim() || !close.trade.openTime?.trim()) return [];
+        const opened = parseStatisticsDate(close.trade.openDate, close.trade.openTime);
+        const closed = parseStatisticsDate(close.date, close.time);
+        const hours = (closed.getTime() - opened.getTime()) / 3600000;
+        return Number.isFinite(hours) && hours >= 0 ? [hours] : [];
+    });
+    return durations.length ? Math.floor(durations.reduce((sum, hours) => sum + hours, 0) / durations.length) : 0;
 }
 
 function sequenceOfProfitableLostCloses(closes: AnalyticsClose[]) {

@@ -11,12 +11,13 @@ import EditTrade from "@/components/history/EditTrade";
 import { useDeleteTrade } from "@/hooks/useDeleteTrade";
 import { useAppSelector } from "@/redux/store";
 import { parseTradeNotes } from "@/lib/tradeNotes";
+import { parseCalendarDate } from "@/features/history/sortTrades";
 import dayjs from "dayjs";
 import {
-    HoverCard,
-    HoverCardContent,
-    HoverCardTrigger,
-} from "@/components/ui/hover-card";
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+} from "@/components/ui/popover";
 import {
     Dialog,
     DialogContent,
@@ -65,12 +66,32 @@ const formatCurrency = (val: number, showSign = false): string => {
     return `$${formatted}`;
 };
 
-const getHoldDuration = (openDateStr?: string, closeDateStr?: string): string => {
-    if (!openDateStr || !closeDateStr) return "";
-    const open = dayjs(openDateStr);
-    const close = dayjs(closeDateStr);
-    if (!open.isValid() || !close.isValid()) return "";
+const INTERNAL_DETAIL_KEYS = new Set(["initialQty", "initialEntryPrice"]);
 
+const combineDateAndTime = (dateStr?: string, timeStr?: string): dayjs.Dayjs | null => {
+    const parsedDate = parseCalendarDate(dateStr);
+    if (!parsedDate) return null;
+    if (timeStr && /^\d{1,2}:\d{2}/.test(timeStr.trim())) {
+        const [h, m] = timeStr.trim().split(":").map(Number);
+        if (Number.isFinite(h) && Number.isFinite(m)) {
+            parsedDate.setHours(h, m, 0, 0);
+        }
+    }
+    return dayjs(parsedDate);
+};
+
+const getHoldDuration = (
+    openDateStr?: string,
+    closeDateStr?: string,
+    openTimeStr?: string,
+    closeTimeStr?: string
+): string => {
+    const open = combineDateAndTime(openDateStr, openTimeStr);
+    const close = combineDateAndTime(closeDateStr, closeTimeStr);
+    if (!open || !close || !open.isValid() || !close.isValid()) return "";
+
+    const diffMinutes = close.diff(open, "minute");
+    if (diffMinutes < 0) return "—";
     const diffDays = close.diff(open, "day");
     if (diffDays === 0) {
         const diffHours = close.diff(open, "hour");
@@ -108,7 +129,8 @@ export const CloseTradesTable = ({
         const totalRulesOverall = totalCloseRulesOverall + totalOpenRulesOverall;
         const totalRulesFollowed = appliedCloseRules.length + appliedOpenRules.length;
         if (totalRulesOverall === 0) return 0;
-        return (totalRulesFollowed / totalRulesOverall) * 100;
+        const raw = (totalRulesFollowed / totalRulesOverall) * 100;
+        return Math.min(100, Math.max(0, Math.round(raw)));
     };
 
     const handleStrategyClick = (trade: ClosedTrade) => {
@@ -129,13 +151,14 @@ export const CloseTradesTable = ({
     }
 
     // Header totals calculation
-    const { totalTrades, winCount, lossCount, netPnL, totalCost } = (trades || []).reduce(
+    const { totalTrades, winCount, lossCount, breakevenCount, netPnL, totalCost } = (trades || []).reduce(
         (acc, trade) => {
             acc.totalTrades += 1;
             const resultNum = Number(trade.result) || 0;
             acc.netPnL += resultNum;
             if (resultNum > 0) acc.winCount += 1;
             else if (resultNum < 0) acc.lossCount += 1;
+            else acc.breakevenCount += 1;
 
             const entryPrice = Number(trade.entryPrice) || 0;
             const qty = Number(trade.quantitySold) || Number(trade.quantity) || 0;
@@ -143,7 +166,7 @@ export const CloseTradesTable = ({
 
             return acc;
         },
-        { totalTrades: 0, winCount: 0, lossCount: 0, netPnL: 0, totalCost: 0 }
+        { totalTrades: 0, winCount: 0, lossCount: 0, breakevenCount: 0, netPnL: 0, totalCost: 0 }
     );
 
     const winRate = totalTrades > 0 ? (winCount / totalTrades) * 100 : 0;
@@ -156,7 +179,7 @@ export const CloseTradesTable = ({
                     <div className="flex items-center justify-between">
                         <p className="text-[13px] font-medium text-zinc-500">Closed Trades</p>
                         <span className="text-xs font-medium font-mono tabular-nums text-zinc-500">
-                            {winCount}W - {lossCount}L
+                            {winCount}W - {lossCount}L{breakevenCount > 0 ? ` - ${breakevenCount}BE` : ""}
                         </span>
                     </div>
                     <p className="text-2xl font-semibold text-zinc-900 font-mono tabular-nums mt-1.5">{totalTrades}</p>
@@ -176,29 +199,43 @@ export const CloseTradesTable = ({
 
                 <div className="border border-zinc-200 rounded-lg p-4 bg-white">
                     <div className="flex items-center justify-between">
-                        <p className="text-[13px] font-medium text-zinc-500">Net Realized P/L</p>
-                        <span className={`text-xs font-medium font-mono tabular-nums ${totalROIPercent >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
-                            {totalROIPercent >= 0 ? "+" : ""}{totalROIPercent.toFixed(2)}%
+                        <p className="text-[13px] font-medium text-zinc-500">Net Realized P&amp;L</p>
+                        <span className={`text-xs font-medium font-mono tabular-nums ${
+                            totalROIPercent > 0
+                                ? "text-emerald-700"
+                                : totalROIPercent < 0
+                                ? "text-rose-700"
+                                : "text-zinc-700"
+                        }`}>
+                            {totalROIPercent > 0 ? "+" : ""}{totalROIPercent.toFixed(2)}%
                         </span>
                     </div>
-                    <p className={`text-2xl font-semibold font-mono tabular-nums mt-1.5 ${netPnL >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                    <p className={`text-2xl font-semibold font-mono tabular-nums mt-1.5 ${
+                        netPnL > 0
+                            ? "text-emerald-700"
+                            : netPnL < 0
+                            ? "text-rose-700"
+                            : "text-zinc-700"
+                    }`}>
                         {formatCurrency(netPnL, true)}
                     </p>
                 </div>
             </div>
 
-            <div className="border border-zinc-200 rounded-lg bg-white overflow-hidden w-full min-w-0 max-w-none">
-                <div className="grid grid-cols-20 gap-2 px-3 py-2.5 bg-zinc-50 border-b border-zinc-200 text-xs font-medium text-zinc-500 w-full">
-                    <div className="col-span-9 xl:col-span-4">Symbol</div>
-                    <div className="col-span-3 text-center hidden xl:block">Open → Close</div>
-                    <div className="col-span-3 text-center hidden xl:block">Entry → Exit</div>
-                    <div className="col-span-2 text-right pr-3 hidden xl:block">Qty</div>
-                    <div className="col-span-6 xl:col-span-3 text-right pr-3">Result (%)</div>
-                    <div className="col-span-2 text-center hidden xl:block">Rating</div>
-                    <div className="col-span-5 xl:col-span-3 text-right">Actions</div>
-                </div>
+            <div className="space-y-1.5 w-full min-w-0">
+                <div className="border border-zinc-200 rounded-lg bg-white overflow-x-auto w-full min-w-0 max-w-none">
+                    <div className="min-w-[1040px] w-full">
+                        <div className="grid grid-cols-20 gap-2 px-3 py-2.5 bg-zinc-50 border-b border-zinc-200 text-xs font-medium text-zinc-600 w-full">
+                            <div className="col-span-4">Symbol</div>
+                            <div className="col-span-3 text-center">Open → Close</div>
+                            <div className="col-span-3 text-center">Entry → Exit</div>
+                            <div className="col-span-2 text-right pr-3">Qty</div>
+                            <div className="col-span-3 text-right pr-3">Result (%)</div>
+                            <div className="col-span-2 text-center">Rating</div>
+                            <div className="col-span-3 text-right">Actions</div>
+                        </div>
 
-                <div className="divide-y divide-zinc-100 w-full">
+                        <div className="divide-y divide-zinc-100 w-full">
                     {trades.map((trade) => {
                         const closeEvents = trade.closeEvents || [];
                         const isNewSystem = !!(trade.openOtherDetails && typeof trade.openOtherDetails === "object" && "initialQty" in trade.openOtherDetails);
@@ -254,15 +291,18 @@ export const CloseTradesTable = ({
                             tradeROIPercent = ((exitPriceNum - entryPriceNum) / entryPriceNum) * 100 * (isBuy ? 1 : -1);
                         }
 
-                        const holdDuration = getHoldDuration(trade.openDate, trade.closeDate);
+                        const holdDuration = getHoldDuration(trade.openDate, trade.closeDate, trade.openTime, trade.closeTime);
+                        const parsedOpen = parseCalendarDate(trade.openDate);
+                        const parsedClose = parseCalendarDate(trade.closeDate);
+                        const userOpenDetails = Object.entries(trade.openOtherDetails || {}).filter(([k]) => !INTERNAL_DETAIL_KEYS.has(k));
+                        const userCloseDetails = Object.entries(trade.closeOtherDetails || {}).filter(([k]) => !INTERNAL_DETAIL_KEYS.has(k));
+                        const tradeNotes = trade.notes ? parseTradeNotes(trade.notes, trade.openDate, trade.id) : [];
 
                         return (
                             <div key={trade.id} className="hover:bg-zinc-50/80 transition-colors w-full">
                                 {/* Main Row */}
-                                <div
-                                    className="grid grid-cols-20 gap-2 px-3 py-3 items-center w-full"
-                                >
-                                    <div className="col-span-9 xl:col-span-4 flex min-w-0 items-center gap-2">
+                                <div className="grid grid-cols-20 gap-2 px-3 py-3 items-center w-full">
+                                    <div className="col-span-4 flex min-w-0 items-center gap-2">
                                         {hasPartials && (
                                             <button
                                                 type="button"
@@ -286,7 +326,7 @@ export const CloseTradesTable = ({
                                         >
                                             {trade.positionType === "buy" ? "Long" : "Short"}
                                         </span>
-                                        <div className="flex flex-col">
+                                        <div className="flex flex-col min-w-0">
                                             <div className="flex items-center gap-1.5 min-w-0">
                                                 <span className="font-semibold text-[13px] text-zinc-900 truncate">
                                                     {trade.symbolName}
@@ -300,20 +340,24 @@ export const CloseTradesTable = ({
                                         </div>
                                     </div>
 
-                                    <div className="col-span-3 hidden xl:flex flex-col items-center justify-center text-xs">
+                                    <div className="col-span-3 flex flex-col items-center justify-center text-xs">
                                         <div className="flex items-center gap-1 font-mono tabular-nums text-zinc-600">
                                             <span>
-                                                {new Intl.DateTimeFormat("en-US", {
-                                                    day: "2-digit",
-                                                    month: "short",
-                                                }).format(new Date(trade.openDate))}
+                                                {parsedOpen
+                                                    ? new Intl.DateTimeFormat("en-US", {
+                                                          day: "2-digit",
+                                                          month: "short",
+                                                      }).format(parsedOpen)
+                                                    : trade.openDate}
                                             </span>
-                                            <span className="text-zinc-300">→</span>
+                                            <span className="text-zinc-300" aria-hidden="true">→</span>
                                             <span>
-                                                {new Intl.DateTimeFormat("en-US", {
-                                                    day: "2-digit",
-                                                    month: "short",
-                                                }).format(new Date(trade.closeDate))}
+                                                {parsedClose
+                                                    ? new Intl.DateTimeFormat("en-US", {
+                                                          day: "2-digit",
+                                                          month: "short",
+                                                      }).format(parsedClose)
+                                                    : trade.closeDate}
                                             </span>
                                         </div>
                                         {holdDuration && (
@@ -323,9 +367,9 @@ export const CloseTradesTable = ({
                                         )}
                                     </div>
 
-                                    <div className="col-span-3 hidden xl:flex items-center justify-center gap-1 text-[13px] font-mono tabular-nums text-zinc-700">
+                                    <div className="col-span-3 flex items-center justify-center gap-1 text-[13px] font-mono tabular-nums text-zinc-700">
                                         <span>${formatPrice(trade.entryPrice || "")}</span>
-                                        <span className="text-zinc-300">→</span>
+                                        <span className="text-zinc-300" aria-hidden="true">→</span>
                                         {hasPartials ? (
                                             <span className="flex items-center gap-1">
                                                 ${formatPrice(avgSellPrice)}
@@ -336,46 +380,54 @@ export const CloseTradesTable = ({
                                         )}
                                     </div>
 
-                                    <div className="col-span-2 hidden xl:block text-right pr-3 text-[13px] font-mono tabular-nums text-zinc-600">
+                                    <div className="col-span-2 text-right pr-3 text-[13px] font-mono tabular-nums text-zinc-600">
                                         {formatQty(totalQty)}
                                     </div>
 
-                                    <div className="col-span-6 xl:col-span-3 text-right pr-3 text-[13px] font-mono tabular-nums">
+                                    <div className="col-span-3 text-right pr-3 text-[13px] font-mono tabular-nums">
                                         <div className="flex flex-col items-end justify-center">
-                                            <span className={`font-semibold ${totalResult >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                                            <span className={`font-semibold ${
+                                                totalResult > 0
+                                                    ? "text-emerald-700"
+                                                    : totalResult < 0
+                                                    ? "text-rose-700"
+                                                    : "text-zinc-700"
+                                            }`}>
                                                 {formatCurrency(totalResult, true)}
                                             </span>
                                             {tradeROIPercent !== null && (
                                                 <span className={`text-xs font-medium mt-0.5 ${
-                                                    totalResult >= 0 
+                                                    tradeROIPercent > 0
                                                         ? "text-emerald-700"
-                                                        : "text-rose-700"
+                                                        : tradeROIPercent < 0
+                                                        ? "text-rose-700"
+                                                        : "text-zinc-600"
                                                 }`}>
-                                                    {tradeROIPercent >= 0 ? "+" : ""}{tradeROIPercent.toFixed(2)}%
+                                                    {tradeROIPercent > 0 ? "+" : ""}{tradeROIPercent.toFixed(2)}%
                                                 </span>
                                             )}
                                         </div>
                                     </div>
 
-                                    <div className="col-span-2 hidden xl:flex justify-center items-center">
+                                    <div className="col-span-2 flex justify-center items-center">
                                         {trade.rating && trade.rating > 0 ? (
                                             <div className="flex items-center gap-1 text-xs font-mono tabular-nums">
-                                                <MdStar className="text-amber-500 text-sm" />
+                                                <MdStar className="text-amber-500 text-sm" aria-hidden="true" />
                                                 <span className="font-semibold text-zinc-700">{trade.rating}</span>
                                             </div>
                                         ) : (
-                                            <span className="text-zinc-300">—</span>
+                                            <span className="text-zinc-400">—</span>
                                         )}
                                     </div>
 
-                                    <div className="col-span-5 xl:col-span-3 flex items-center justify-end gap-0.5 shrink-0">
+                                    <div className="col-span-3 flex items-center justify-end gap-0.5 shrink-0">
                                         {/* Strategy */}
                                         {trade.strategyId && (
                                             <button
                                                 type="button"
                                                 onClick={() => handleStrategyClick(trade)}
-                                                className="hidden xl:block p-1.5 rounded hover:bg-zinc-100 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
-                                                aria-label={`View strategy rules for ${trade.symbolName}`}
+                                                className="p-1.5 rounded hover:bg-zinc-100 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+                                                aria-label={`View strategy rules for ${trade.symbolName} (${handleCountPercentage(trade)}% followed)`}
                                             >
                                                 <FollowedStrategyPie
                                                     percentage={handleCountPercentage(trade)}
@@ -383,98 +435,76 @@ export const CloseTradesTable = ({
                                             </button>
                                         )}
                                         {/* Notes Manager */}
-                                        <HoverCard openDelay={200}>
-                                            <HoverCardTrigger asChild>
-                                                <div>
-                                                    <EditTrade
-                                                        existingTrade={trade}
-                                                        initialTab="notes"
-                                                        trigger={
-                                                            <button
-                                                                type="button"
-                                                                aria-label={`Edit notes for ${trade.symbolName}`}
-                                                                className={`p-1.5 rounded transition-colors relative ${
-                                                                    trade.notes && parseTradeNotes(trade.notes, trade.openDate, trade.id).length > 0
-                                                                        ? "text-orange-600 bg-orange-50 hover:bg-orange-100 hover:text-orange-700"
-                                                                        : "text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100"
-                                                                }`}
-                                                            >
-                                                                <BookOpen className="w-4 h-4" />
-                                                                {trade.notes && parseTradeNotes(trade.notes, trade.openDate, trade.id).length > 0 && (
-                                                                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-orange-500 border border-white" />
-                                                                )}
-                                                            </button>
-                                                        }
-                                                    />
-                                                </div>
-                                            </HoverCardTrigger>
-                                            {trade.notes && parseTradeNotes(trade.notes, trade.openDate, trade.id).length > 0 && (
-                                                <HoverCardContent className="w-80 p-3" align="end">
-                                                    <div className="space-y-2">
-                                                        <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Trade Note History</h4>
-                                                        <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-                                                            {parseTradeNotes(trade.notes, trade.openDate, trade.id).map((note) => (
-                                                                <div key={note.id} className="text-xs border-b border-zinc-100 pb-1.5 last:border-0 last:pb-0">
-                                                                    <div className="flex justify-between items-center mb-0.5">
-                                                                        <span className="font-semibold text-zinc-700 capitalize text-xs">
-                                                                            {note.category || 'general'}
-                                                                        </span>
-                                                                        <span className="text-xs text-zinc-500 font-mono">
-                                                                            {dayjs(note.createdAt).format("DD MMM YYYY")}
-                                                                        </span>
-                                                                    </div>
-                                                                    <p className="text-zinc-600 line-clamp-2 leading-normal">{note.text}</p>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                </HoverCardContent>
-                                            )}
-                                        </HoverCard>
+                                        <EditTrade
+                                            existingTrade={trade}
+                                            initialTab="notes"
+                                            trigger={
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Edit notes for ${trade.symbolName}${tradeNotes.length > 0 ? ` (${tradeNotes.length} notes)` : ""}`}
+                                                    title={tradeNotes.length > 0 ? `${tradeNotes.length} trade notes` : "Add trade note"}
+                                                    className={`p-1.5 rounded transition-colors relative ${
+                                                        tradeNotes.length > 0
+                                                            ? "text-amber-700 bg-amber-50 hover:bg-amber-100 hover:text-amber-800"
+                                                            : "text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100"
+                                                    }`}
+                                                >
+                                                    <BookOpen className="w-4 h-4" aria-hidden="true" />
+                                                    {tradeNotes.length > 0 && (
+                                                        <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-600 border border-white" aria-hidden="true" />
+                                                    )}
+                                                </button>
+                                            }
+                                        />
 
-                                        {/* Custom Fields */}
-                                        {((trade.openOtherDetails && Object.keys(trade.openOtherDetails).length > 0) ||
-                                          (trade.closeOtherDetails && Object.keys(trade.closeOtherDetails).length > 0)) && (
-                                            <HoverCard>
-                                                <HoverCardTrigger className="p-1.5 rounded hover:bg-zinc-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400" aria-label="View custom trade fields">
-                                                    <svg className="w-4 h-4 text-zinc-400 hover:text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                                                        <rect x="3" y="3" width="18" height="18" rx="2" />
-                                                        <line x1="9" y1="9" x2="15" y2="9" />
-                                                        <line x1="9" y1="13" x2="15" y2="13" />
-                                                        <line x1="9" y1="17" x2="12" y2="17" />
-                                                    </svg>
-                                                </HoverCardTrigger>
-                                                <HoverCardContent className="w-72">
+                                        {/* Custom Fields (Keyboard accessible Popover) */}
+                                        {(userOpenDetails.length > 0 || userCloseDetails.length > 0) && (
+                                            <Popover>
+                                                <PopoverTrigger asChild>
+                                                    <button
+                                                        type="button"
+                                                        className="p-1.5 rounded hover:bg-zinc-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+                                                        aria-label={`View custom fields for ${trade.symbolName}`}
+                                                    >
+                                                        <svg className="w-4 h-4 text-zinc-500 hover:text-zinc-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                                                            <rect x="3" y="3" width="18" height="18" rx="2" />
+                                                            <line x1="9" y1="9" x2="15" y2="9" />
+                                                            <line x1="9" y1="13" x2="15" y2="13" />
+                                                            <line x1="9" y1="17" x2="12" y2="17" />
+                                                        </svg>
+                                                    </button>
+                                                </PopoverTrigger>
+                                                <PopoverContent className="w-72" align="end">
                                                     <div className="space-y-3">
-                                                        {trade.openOtherDetails && Object.keys(trade.openOtherDetails).length > 0 && (
+                                                        {userOpenDetails.length > 0 && (
                                                             <div>
-                                                                <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-1">Open Details</h4>
+                                                                <h4 className="text-xs font-semibold text-zinc-600 mb-1">Open Details</h4>
                                                                 <div className="space-y-1 font-mono text-xs">
-                                                                    {Object.entries(trade.openOtherDetails).map(([key, value]) => (
-                                                                        <div key={key} className="flex justify-between">
-                                                                            <span className="text-zinc-500 font-sans">{key}:</span>
-                                                                            <span className="text-zinc-700 font-medium">{value}</span>
+                                                                    {userOpenDetails.map(([key, value]) => (
+                                                                        <div key={key} className="flex justify-between gap-2">
+                                                                            <span className="text-zinc-500 font-sans truncate">{key}:</span>
+                                                                            <span className="text-zinc-800 font-medium">{value || "—"}</span>
                                                                         </div>
                                                                     ))}
                                                                 </div>
                                                             </div>
                                                         )}
-                                                        {trade.closeOtherDetails && Object.keys(trade.closeOtherDetails).length > 0 && (
+                                                        {userCloseDetails.length > 0 && (
                                                             <div>
-                                                                <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-1">Close Details</h4>
+                                                                <h4 className="text-xs font-semibold text-zinc-600 mb-1">Close Details</h4>
                                                                 <div className="space-y-1 font-mono text-xs">
-                                                                    {Object.entries(trade.closeOtherDetails).map(([key, value]) => (
-                                                                        <div key={key} className="flex justify-between">
-                                                                            <span className="text-zinc-500 font-sans">{key}:</span>
-                                                                            <span className="text-zinc-700 font-medium">{value}</span>
+                                                                    {userCloseDetails.map(([key, value]) => (
+                                                                        <div key={key} className="flex justify-between gap-2">
+                                                                            <span className="text-zinc-500 font-sans truncate">{key}:</span>
+                                                                            <span className="text-zinc-800 font-medium">{value || "—"}</span>
                                                                         </div>
                                                                     ))}
                                                                 </div>
                                                             </div>
                                                         )}
                                                     </div>
-                                                </HoverCardContent>
-                                            </HoverCard>
+                                                </PopoverContent>
+                                            </Popover>
                                         )}
 
                                         {/* Edit */}
@@ -483,7 +513,7 @@ export const CloseTradesTable = ({
                                             initialTab="close-details"
                                             trigger={
                                                 <button type="button" className="p-1.5 rounded hover:bg-zinc-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400" aria-label={`Edit ${trade.symbolName} trade`}>
-                                                    <Pencil className="w-4 h-4 text-zinc-400 hover:text-zinc-600" />
+                                                    <Pencil className="w-4 h-4 text-zinc-500 hover:text-zinc-700" aria-hidden="true" />
                                                 </button>
                                             }
                                         />
@@ -498,14 +528,14 @@ export const CloseTradesTable = ({
                                             className="p-1.5 rounded hover:bg-rose-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                                             aria-label={`Delete ${trade.symbolName} trade`}
                                         >
-                                            <Trash2 className="w-4 h-4 text-zinc-400 hover:text-rose-500" />
+                                            <Trash2 className="w-4 h-4 text-zinc-500 hover:text-rose-700" aria-hidden="true" />
                                         </button>
                                     </div>
                                 </div>
 
                                 {hasPartials && isExpanded && (
                                     <div className="bg-zinc-50 border-t border-zinc-100 px-3 py-3">
-                                        <h4 className="text-xs font-medium text-zinc-500 mb-2">
+                                        <h4 className="text-xs font-medium text-zinc-600 mb-2">
                                             Execution history · {allCloseEvents.length} {allCloseEvents.length === 1 ? 'event' : 'events'}
                                         </h4>
                                         <div className="space-y-1.5">
@@ -520,7 +550,9 @@ export const CloseTradesTable = ({
                                                         ? event.quantityChange 
                                                         : (event.quantitySold !== undefined ? -event.quantitySold : 0);
                                                     const isScaleIn = qChange > 0;
+                                                    const isFinalClose = event.eventType === "close" || ("isFinal" in event && Boolean(event.isFinal));
                                                     const displayPrice = event.price !== undefined ? event.price : (event.sellPrice !== undefined ? event.sellPrice : 0);
+                                                    const parsedEvDate = parseCalendarDate(event.date);
 
                                                     if (isScaleIn) {
                                                         const newQty = runningQty + qChange;
@@ -536,13 +568,15 @@ export const CloseTradesTable = ({
                                                             className="grid grid-cols-12 gap-2 py-2 text-xs font-mono tabular-nums bg-white rounded-md px-3 border border-zinc-200 items-center"
                                                         >
                                                             <div className="col-span-3 flex items-center gap-1.5 text-zinc-600 font-sans">
-                                                                {new Intl.DateTimeFormat("en-US", {
-                                                                    day: "2-digit",
-                                                                    month: "short",
-                                                                }).format(new Date(event.date))}
+                                                                {parsedEvDate
+                                                                    ? new Intl.DateTimeFormat("en-US", {
+                                                                          day: "2-digit",
+                                                                          month: "short",
+                                                                      }).format(parsedEvDate)
+                                                                    : event.date}
                                                                 <span className="text-xs text-zinc-500 font-mono">{event.time}</span>
-                                                                {('isFinal' in event && event.isFinal) && (
-                                                                    <span className="text-xs text-emerald-700 font-medium">
+                                                                {isFinalClose && (
+                                                                    <span className="text-xs text-zinc-700 font-medium">
                                                                         Final
                                                                     </span>
                                                                 )}
@@ -558,6 +592,10 @@ export const CloseTradesTable = ({
                                                                     <span className="text-xs font-medium text-emerald-700">
                                                                         +{formatQty(qChange)} (Add)
                                                                     </span>
+                                                                ) : isFinalClose ? (
+                                                                    <span className="text-xs font-medium text-rose-700">
+                                                                        {formatQty(qChange)} (Close)
+                                                                    </span>
                                                                 ) : (
                                                                     <span className="text-xs font-medium text-amber-700">
                                                                         {formatQty(qChange)} (Reduce)
@@ -571,11 +609,11 @@ export const CloseTradesTable = ({
                                                                         Avg: ${formatPrice(runningPrice)}
                                                                     </span>
                                                                 ) : event.result !== undefined && event.result !== 0 ? (
-                                                                    <span className={event.result >= 0 ? "text-emerald-600" : "text-rose-600"}>
+                                                                    <span className={event.result > 0 ? "text-emerald-700" : "text-rose-700"}>
                                                                         {formatCurrency(event.result, true)}
                                                                     </span>
                                                                 ) : (
-                                                                    <span className="text-zinc-300">—</span>
+                                                                    <span className="text-zinc-400">—</span>
                                                                 )}
                                                             </div>
                                                         </div>
@@ -588,7 +626,12 @@ export const CloseTradesTable = ({
                             </div>
                         );
                     })}
+                        </div>
+                    </div>
                 </div>
+                <p className="text-xs text-zinc-500 px-1 xl:hidden">
+                    Scroll horizontally inside the table to view all dates, prices, and actions.
+                </p>
             </div>
 
             {/* Strategy Rules Dialog */}
@@ -598,26 +641,57 @@ export const CloseTradesTable = ({
                         <DialogTitle>
                             Applied Strategy Rules ·{" "}
                             {selectedTrade &&
-                                localStrategies.find(
+                                (localStrategies.find(
                                     (s) => s.id === selectedTrade.strategyId
-                                )?.strategyName}
+                                )?.strategyName || "Historical Rules")}
                         </DialogTitle>
                     </DialogHeader>
-                    {selectedTrade && selectedTrade.strategyId && (
-                        <StrategyRules
-                            strategy={
-                                localStrategies.find(
-                                    (s) => s.id === selectedTrade.strategyId
-                                )!
+                    {selectedTrade && selectedTrade.strategyId && (() => {
+                        const strategy = localStrategies.find(
+                            (s) => s.id === selectedTrade.strategyId
+                        );
+                        if (!strategy) {
+                            const appliedOpen = selectedTrade.appliedOpenRules || [];
+                            const appliedClose = selectedTrade.appliedCloseRules || [];
+                            if (appliedOpen.length === 0 && appliedClose.length === 0) {
+                                return (
+                                    <div className="py-6 text-center text-sm text-zinc-500">
+                                        The strategy linked to this trade is no longer available.
+                                    </div>
+                                );
                             }
-                            checkedOpenRules={
-                                selectedTrade.appliedOpenRules?.map((rule) => rule.id) || []
-                            }
-                            checkedCloseRules={
-                                selectedTrade.appliedCloseRules?.map((rule) => rule.id) || []
-                            }
-                        />
-                    )}
+                            const fallbackStrategy = {
+                                id: selectedTrade.strategyId,
+                                strategyName: "Deleted Strategy",
+                                description: null,
+                                openPositionRules: appliedOpen,
+                                closePositionRules: appliedClose,
+                            };
+                            return (
+                                <div className="space-y-3">
+                                    <p className="text-xs text-amber-700 bg-amber-50 p-2 rounded border border-amber-200">
+                                        The original strategy definition is no longer available. Showing rules recorded at execution:
+                                    </p>
+                                    <StrategyRules
+                                        strategy={fallbackStrategy}
+                                        checkedOpenRules={appliedOpen.map((rule) => rule.id)}
+                                        checkedCloseRules={appliedClose.map((rule) => rule.id)}
+                                    />
+                                </div>
+                            );
+                        }
+                        return (
+                            <StrategyRules
+                                strategy={strategy}
+                                checkedOpenRules={
+                                    selectedTrade.appliedOpenRules?.map((rule) => rule.id) || []
+                                }
+                                checkedCloseRules={
+                                    selectedTrade.appliedCloseRules?.map((rule) => rule.id) || []
+                                }
+                            />
+                        );
+                    })()}
                 </DialogContent>
             </Dialog>
 
@@ -629,7 +703,7 @@ export const CloseTradesTable = ({
                     if (!open) setTradeToDelete(null);
                 }}
                 symbolName={tradeToDelete?.symbolName}
-                message={`Are you sure you want to delete "${tradeToDelete?.symbolName || ""}" (${tradeToDelete?.quantity || 0} shares)?`}
+                message={`Are you sure you want to delete "${tradeToDelete?.symbolName || ""}" (${formatQty(tradeToDelete?.quantitySold || tradeToDelete?.quantity || 0)} shares)?`}
                 onConfirm={async () => {
                     if (!tradeToDelete) return false;
                     return handleDeleteTradeRecord(

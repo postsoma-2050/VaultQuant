@@ -1,5 +1,6 @@
 import { Trades } from "@/types";
 import dayjs from "dayjs";
+import { getCloseEventResult, parseRealizedResult } from "./realizedResult";
 
 function getDateKey(dateInput: string | Date, groupBy: "day" | "month" | "year" | "total"): string {
     const d = dayjs(dateInput);
@@ -30,14 +31,15 @@ export function getTradeSummary(
         // Process partial closes and adjustments (closeEvents) - each on its own date
         if (trade.closeEvents && trade.closeEvents.length > 0) {
             for (const event of trade.closeEvents) {
-                if (!event.date || event.result === undefined || !Number.isFinite(event.result)) continue;
+                const result = getCloseEventResult(event);
+                if (!event.date || result === undefined) continue;
                 const dateKey = getDateKey(event.date, groupBy);
-                addToAccumulator(acc, dateKey, event.result);
+                addToAccumulator(acc, dateKey, result);
             }
         } else if (trade.closeDate) {
             // Legacy close without closeEvents
-            const numericResult = Number(trade.result);
-            if (Number.isFinite(numericResult) && numericResult !== 0) {
+            const numericResult = parseRealizedResult(trade.result);
+            if (numericResult !== undefined) {
                 const dateKey = getDateKey(trade.closeDate, groupBy);
                 addToAccumulator(acc, dateKey, numericResult);
             }

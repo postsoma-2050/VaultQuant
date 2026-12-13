@@ -61,7 +61,30 @@ function getEventPrice(event: CloseEvent): number {
 }
 
 function getDatePart(value: string): string {
-    return (value || "").split("T")[0].split(" ")[0];
+    const trimmed = (value || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+        const parsed = new Date(trimmed);
+        if (!Number.isNaN(parsed.getTime())) {
+            const y = parsed.getFullYear();
+            const m = String(parsed.getMonth() + 1).padStart(2, "0");
+            const d = String(parsed.getDate()).padStart(2, "0");
+            return `${y}-${m}-${d}`;
+        }
+    }
+    return trimmed.split("T")[0].split(" ")[0];
+}
+
+function revalidateTradeRoutes() {
+    try {
+        revalidatePath("/private/history");
+        revalidatePath("/private/calendar");
+        revalidatePath("/private/statistics");
+        revalidatePath("/private/strategies");
+        revalidatePath("/private/journal", "layout");
+    } catch {
+        // Context outside HTTP request (e.g. tests/scripts)
+    }
 }
 
 function eventSortKey(event: CloseEvent): string {
@@ -364,10 +387,18 @@ export async function createNewTradeRecord(
     const userId = "local-user";
     await ensureLocalUser();
 
-    const { success, data } = newTradeFormSchema.safeParse(unsafeData);
-    if (!success) {
-        return { error: true };
+    const parsed = newTradeFormSchema.safeParse(unsafeData);
+    if (!parsed.success) {
+        return {
+            error: true,
+            message: parsed.error.issues[0]?.message || "Invalid trade details.",
+        };
     }
+    const data = {
+        ...parsed.data,
+        symbolName: parsed.data.symbolName.trim().toUpperCase(),
+        openTime: parsed.data.openTime?.trim() || "12:30",
+    };
 
     let notes = data.notes;
     if (notes && notes.trim() !== "") {
@@ -409,9 +440,7 @@ export async function createNewTradeRecord(
         }
 
         await db.insert(TradeTable).values({ ...data, notes, userId, id });
-        try {
-            revalidatePath("/private/history");
-        } catch {}
+        revalidateTradeRoutes();
     } catch (err) {
         console.error("Error creating trade:", err);
         return { error: true, message: "Internal error creating trade." };
@@ -429,11 +458,7 @@ export async function updateTradeNotes(
             .set({ notes: notesJson })
             .where(eq(TradeTable.id, tradeId));
         
-        try {
-            revalidatePath("/private/history");
-        } catch {
-            // Context outside HTTP request (e.g. tests/scripts)
-        }
+        revalidateTradeRoutes();
         return { success: true };
     } catch (err) {
         console.error("Error updating trade notes:", err);
@@ -483,10 +508,18 @@ export async function updateTradeRecord(
 ): Promise<{ error: boolean; message?: string } | undefined> {
     await ensureLocalUser();
 
-    const { success, data } = newTradeFormSchema.safeParse(unsafeData);
-    if (!success) {
-        return { error: true };
+    const parsed = newTradeFormSchema.safeParse(unsafeData);
+    if (!parsed.success) {
+        return {
+            error: true,
+            message: parsed.error.issues[0]?.message || "Invalid trade details.",
+        };
     }
+    const data = {
+        ...parsed.data,
+        symbolName: parsed.data.symbolName.trim().toUpperCase(),
+        openTime: parsed.data.openTime?.trim() || "12:30",
+    };
 
     try {
         const [existingTrade] = await db
@@ -504,8 +537,15 @@ export async function updateTradeRecord(
 
         const closeEvents = existingTrade.closeEvents || [];
         if (closeEvents.length > 0) {
-            const initialQty = Number(tradeFields.quantity || "0");
-            const initialEntryPrice = Number(tradeFields.entryPrice || "0");
+            const initialBaseline = getInitialPosition(existingTrade, closeEvents);
+            const userQty = finiteNumber(tradeFields.quantity, NaN);
+            const userPrice = finiteNumber(tradeFields.entryPrice, NaN);
+
+            const initialQty = userQty > QUANTITY_EPSILON ? userQty : initialBaseline.quantity;
+            const initialEntryPrice = Number.isFinite(userPrice) && userPrice >= 0 && tradeFields.entryPrice !== "" && tradeFields.entryPrice !== undefined
+                ? userPrice
+                : initialBaseline.entryPrice;
+
             if (
                 hasUnsupportedQuantitySoldEdit({
                     requested: tradeFields.quantitySold,
@@ -521,9 +561,10 @@ export async function updateTradeRecord(
             }
 
             const updatedOpenOtherDetails = {
+                ...initialBaseline.openOtherDetails,
                 ...(tradeFields.openOtherDetails || existingTrade.openOtherDetails || {}),
-                initialQty: String(initialQty),
-                initialEntryPrice: String(initialEntryPrice),
+                initialQty: formatQuantity(initialQty),
+                initialEntryPrice: formatPrice(initialEntryPrice),
             };
 
             const syncedEvents = syncFinalClosingEvent(closeEvents, {
@@ -555,11 +596,7 @@ export async function updateTradeRecord(
                 .where(eq(TradeTable.id, tradeId));
         }
 
-        try {
-            revalidatePath("/private/history");
-        } catch {
-            // Context outside HTTP request (e.g. tests/scripts)
-        }
+        revalidateTradeRoutes();
     } catch (err) {
         if (err instanceof LifecycleError) {
             return { error: true, message: err.message };
@@ -572,12 +609,14 @@ export async function updateTradeRecord(
 
 export async function deleteTradeRecord(
     recordId: string
-): Promise<{ error: boolean } | undefined> {
+): Promise<{ error: boolean; message?: string } | undefined> {
+    await ensureLocalUser();
     try {
         await db.delete(TradeTable).where(eq(TradeTable.id, recordId));
+        revalidateTradeRoutes();
     } catch (err) {
         console.error(err);
-        return { error: true };
+        return { error: true, message: "Failed to delete trade record." };
     }
     return;
 }
@@ -690,11 +729,7 @@ export async function adjustTradePosition(
             return processTradeRow(updatedRawTrade);
         });
 
-        try {
-            revalidatePath("/private/history");
-        } catch {
-            // Context outside HTTP request (e.g. tests/scripts)
-        }
+        revalidateTradeRoutes();
 
         return { error: false, updatedTrade };
     } catch (err) {
@@ -748,11 +783,7 @@ export async function deletePositionEvent(
             return processTradeRow(updatedRawTrade);
         });
 
-        try {
-            revalidatePath("/private/history");
-        } catch {
-            // Context outside HTTP request (e.g. tests/scripts)
-        }
+        revalidateTradeRoutes();
 
         return { error: false, updatedTrade };
     } catch (err) {

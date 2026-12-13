@@ -35,11 +35,12 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import dayjs from "dayjs";
 import { useRouter } from "next/navigation";
-import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAppSelector } from "@/redux/store";
 import { cn } from "@/lib/utils";
 import { useJournalDraft } from "./JournalDraftContext";
 import { getCalendarEventsForDay } from "@/features/calendar/getClosedTradesForDay";
+import { formatLocalDate } from "./journalDate";
 import {
     readJournalDraft,
     removeJournalDraft,
@@ -76,120 +77,146 @@ const MenuBar = ({ editor }: { editor: Editor }) => {
     }
 
     const buttonClass = (isActive: boolean) =>
-        `p-1.5 rounded-lg text-xs font-medium transition-colors ${
+        `p-1.5 rounded-md text-xs font-medium transition-colors ${
             isActive
-                ? "bg-slate-200 text-slate-900"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                ? "bg-zinc-200 text-zinc-900"
+                : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
         }`;
 
     return (
-        <div className="border border-slate-200/80 rounded-xl p-1.5 mb-6 flex flex-wrap items-center gap-1 bg-white/95 backdrop-blur sticky top-0 z-10 shadow-2xs">
+        <div
+            role="toolbar"
+            aria-label="Journal text formatting"
+            className="border border-zinc-200 rounded-lg p-1.5 mb-6 flex flex-wrap items-center gap-1 bg-white/95 backdrop-blur sticky top-0 z-10"
+        >
             <button
                 type="button"
+                aria-label="Bold"
+                aria-pressed={editor.isActive("bold")}
                 onClick={() => editor.chain().focus().toggleBold().run()}
                 className={buttonClass(editor.isActive("bold"))}
                 title="Bold (Cmd+B)"
             >
-                <Bold className="h-4 w-4" />
+                <Bold className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
                 type="button"
+                aria-label="Italic"
+                aria-pressed={editor.isActive("italic")}
                 onClick={() => editor.chain().focus().toggleItalic().run()}
                 className={buttonClass(editor.isActive("italic"))}
                 title="Italic (Cmd+I)"
             >
-                <Italic className="h-4 w-4" />
+                <Italic className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
                 type="button"
+                aria-label="Strikethrough"
+                aria-pressed={editor.isActive("strike")}
                 onClick={() => editor.chain().focus().toggleStrike().run()}
                 className={buttonClass(editor.isActive("strike"))}
                 title="Strikethrough"
             >
-                <Strikethrough className="h-4 w-4" />
+                <Strikethrough className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
                 type="button"
+                aria-label="Inline code"
+                aria-pressed={editor.isActive("code")}
                 onClick={() => editor.chain().focus().toggleCode().run()}
                 className={buttonClass(editor.isActive("code"))}
                 title="Code"
             >
-                <Code className="h-4 w-4" />
+                <Code className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            <div className="w-px h-5 bg-slate-200 mx-1" />
+            <div className="w-px h-5 bg-zinc-200 mx-1" aria-hidden="true" />
 
             <button
                 type="button"
+                aria-label="Heading 1"
+                aria-pressed={editor.isActive("heading", { level: 1 })}
                 onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
                 className={buttonClass(editor.isActive("heading", { level: 1 }))}
                 title="Heading 1"
             >
-                <Heading1 className="h-4 w-4" />
+                <Heading1 className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
                 type="button"
+                aria-label="Heading 2"
+                aria-pressed={editor.isActive("heading", { level: 2 })}
                 onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
                 className={buttonClass(editor.isActive("heading", { level: 2 }))}
                 title="Heading 2"
             >
-                <Heading2 className="h-4 w-4" />
+                <Heading2 className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
                 type="button"
+                aria-label="Heading 3"
+                aria-pressed={editor.isActive("heading", { level: 3 })}
                 onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
                 className={buttonClass(editor.isActive("heading", { level: 3 }))}
                 title="Heading 3"
             >
-                <Heading3 className="h-4 w-4" />
+                <Heading3 className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            <div className="w-px h-5 bg-slate-200 mx-1" />
+            <div className="w-px h-5 bg-zinc-200 mx-1" aria-hidden="true" />
 
             <button
                 type="button"
+                aria-label="Bullet list"
+                aria-pressed={editor.isActive("bulletList")}
                 onClick={() => editor.chain().focus().toggleBulletList().run()}
                 className={buttonClass(editor.isActive("bulletList"))}
                 title="Bullet List"
             >
-                <List className="h-4 w-4" />
+                <List className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
                 type="button"
+                aria-label="Numbered list"
+                aria-pressed={editor.isActive("orderedList")}
                 onClick={() => editor.chain().focus().toggleOrderedList().run()}
                 className={buttonClass(editor.isActive("orderedList"))}
                 title="Numbered List"
             >
-                <ListOrdered className="h-4 w-4" />
+                <ListOrdered className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
                 type="button"
+                aria-label="Blockquote"
+                aria-pressed={editor.isActive("blockquote")}
                 onClick={() => editor.chain().focus().toggleBlockquote().run()}
                 className={buttonClass(editor.isActive("blockquote"))}
                 title="Blockquote"
             >
-                <Quote className="h-4 w-4" />
+                <Quote className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            <div className="w-px h-5 bg-slate-200 mx-1" />
+            <div className="w-px h-5 bg-zinc-200 mx-1" aria-hidden="true" />
 
             <button
                 type="button"
+                aria-label="Undo"
                 onClick={() => editor.chain().focus().undo().run()}
                 disabled={!editor.can().undo()}
                 className={`${buttonClass(false)} disabled:opacity-30 disabled:cursor-not-allowed`}
                 title="Undo (Cmd+Z)"
             >
-                <Undo className="h-4 w-4" />
+                <Undo className="h-4 w-4" aria-hidden="true" />
             </button>
             <button
                 type="button"
+                aria-label="Redo"
                 onClick={() => editor.chain().focus().redo().run()}
                 disabled={!editor.can().redo()}
                 className={`${buttonClass(false)} disabled:opacity-30 disabled:cursor-not-allowed`}
                 title="Redo (Cmd+Shift+Z)"
             >
-                <Redo className="h-4 w-4" />
+                <Redo className="h-4 w-4" aria-hidden="true" />
             </button>
         </div>
     );
@@ -203,6 +230,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
     const [hasSavedEntry, setHasSavedEntry] = useState(hasExistingEntry);
     const [isContextOpen, setIsContextOpen] = useState(true);
     const [isRecoveredDraft, setIsRecoveredDraft] = useState(false);
+    const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
     const savedContentRef = useRef("");
     const router = useRouter();
     const { setDraftDirty } = useJournalDraft();
@@ -246,7 +274,8 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
         immediatelyRender: false,
         editorProps: {
             attributes: {
-                class: "prose prose-slate prose-base max-w-none focus:outline-none min-h-[calc(100vh-280px)] text-[15px] leading-relaxed [&_h1]:text-[1.35rem] [&_h1]:leading-tight [&_h2]:text-[1.15rem] [&_h3]:text-[1rem] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5",
+                "aria-label": "Daily journal entry editor",
+                class: "prose prose-zinc prose-base max-w-none focus:outline-none min-h-[calc(100vh-280px)] text-[15px] leading-relaxed [&_h1]:text-[1.35rem] [&_h1]:leading-tight [&_h2]:text-[1.15rem] [&_h3]:text-[1rem] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5",
             },
         },
         onUpdate: ({ editor: currentEditor }) => {
@@ -308,6 +337,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                 }
 
                 toast.success("Journal entry saved");
+                router.refresh();
             } else {
                 toast.error(result.error || "Failed to save entry");
             }
@@ -316,7 +346,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
         } finally {
             setIsSaving(false);
         }
-    }, [editor, hasUnsavedChanges, isSaving, isDeleting, date]);
+    }, [editor, hasUnsavedChanges, isSaving, isDeleting, date, router]);
 
     const handleDelete = useCallback(async () => {
         if (isDeleting || isSaving) return;
@@ -324,13 +354,23 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
         try {
             const result = await deleteJournalEntry(date);
             if (result.success) {
-                savedContentRef.current = JSON.stringify({});
+                setIsDeleteDialogOpen(false);
+                setHasSavedEntry(false);
                 setHasUnsavedChanges(false);
                 setIsRecoveredDraft(false);
                 setDraftDirty(false);
                 removeJournalDraft(date);
                 toast.success("Journal entry deleted");
-                router.push("/private/journal");
+                if (date === formatLocalDate()) {
+                    if (editor) {
+                        editor.commands.setContent("", { emitUpdate: false });
+                        savedContentRef.current = JSON.stringify(editor.getJSON());
+                    }
+                    router.refresh();
+                } else {
+                    router.push("/private/journal");
+                    router.refresh();
+                }
             } else {
                 toast.error(result.error || "Failed to delete entry");
             }
@@ -338,9 +378,8 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
             toast.error("Failed to delete entry");
         } finally {
             setIsDeleting(false);
-            setIsDeleteDialogOpen(false);
         }
-    }, [date, router, isDeleting, isSaving, setDraftDirty]);
+    }, [date, editor, router, isDeleting, isSaving, setDraftDirty]);
 
     // Prevent unsaved data loss on page unload / tab close
     useEffect(() => {
@@ -357,7 +396,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
     // Keyboard shortcut for save (Cmd/Ctrl + S)
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "s") {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
                 e.preventDefault();
                 if (editor && hasUnsavedChanges) {
                     handleSave();
@@ -396,39 +435,51 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                         role="status"
                                         className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700"
                                     >
-                                        <History className="h-3.5 w-3.5" />
+                                        <History className="h-3.5 w-3.5" aria-hidden="true" />
                                         Recovered unsaved draft
                                     </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            if (
-                                                !window.confirm(
-                                                    "Discard the recovered draft and return to the saved entry?"
-                                                )
-                                            ) {
-                                                return;
-                                            }
-
-                                            editor.commands.setContent(initialContent || "");
-                                            savedContentRef.current = JSON.stringify(
-                                                editor.getJSON()
-                                            );
-                                            setHasUnsavedChanges(false);
-                                            setIsRecoveredDraft(false);
-                                            setDraftDirty(false);
-                                            removeJournalDraft(date);
-                                        }}
-                                        className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 px-2 py-1 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-50"
-                                        title="Discard recovered draft"
-                                    >
-                                        <RotateCcw className="h-3.5 w-3.5" />
-                                        Discard draft
-                                    </button>
+                                    {confirmDiscardOpen ? (
+                                        <div className="inline-flex items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => setConfirmDiscardOpen(false)}
+                                                className="rounded-md border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                                            >
+                                                Keep
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    editor.commands.setContent(initialContent || "", { emitUpdate: false });
+                                                    savedContentRef.current = JSON.stringify(
+                                                        editor.getJSON()
+                                                    );
+                                                    setHasUnsavedChanges(false);
+                                                    setIsRecoveredDraft(false);
+                                                    setConfirmDiscardOpen(false);
+                                                    setDraftDirty(false);
+                                                    removeJournalDraft(date);
+                                                }}
+                                                className="rounded-md bg-rose-700 px-2 py-1 text-xs font-medium text-white hover:bg-rose-800"
+                                            >
+                                                Confirm discard
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => setConfirmDiscardOpen(true)}
+                                            className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 px-2 py-1 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-50"
+                                            title="Discard recovered draft"
+                                        >
+                                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                                            Discard draft
+                                        </button>
+                                    )}
                                 </>
                             ) : hasUnsavedChanges ? (
-                                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                                <span role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
                                     Unsaved
                                 </span>
                             ) : null}
@@ -493,9 +544,9 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                     <MenuBar editor={editor} />
 
                     {isContextOpen && (
-                        <div className="mb-4 border-b border-zinc-200 pb-3 xl:hidden">
+                        <div className="mb-4 rounded-lg border border-zinc-200 bg-zinc-50/70 p-3 xl:hidden">
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600">
-                                <span className="font-medium text-zinc-800">
+                                <span className="font-semibold text-zinc-800">
                                     Day executions
                                 </span>
                                 <span className="font-mono tabular-nums">
@@ -507,10 +558,10 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                             ? "text-emerald-700"
                                             : realizedPnL < 0
                                             ? "text-rose-700"
-                                            : "text-zinc-600"
+                                            : "text-zinc-700"
                                     }`}
                                 >
-                                    {realizedPnL >= 0 ? "+$" : "-$"}
+                                    {realizedPnL > 0 ? "+$" : realizedPnL < 0 ? "-$" : "$"}
                                     {Math.abs(realizedPnL).toLocaleString("en-US", {
                                         minimumFractionDigits: 2,
                                         maximumFractionDigits: 2,
@@ -520,18 +571,45 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                     {closedCount} exits · {openedCount} entries
                                 </span>
                             </div>
+                            {tradesForDay.length > 0 && (
+                                <div className="mt-2.5 flex flex-wrap gap-2">
+                                    {tradesForDay.map((trade) => {
+                                        const isBuy = trade.positionType === "buy";
+                                        const isClosedToday = trade.eventType === "reduce" || trade.eventType === "close";
+                                        const res = Number(trade.result) || 0;
+                                        return (
+                                            <div key={trade.id} className="inline-flex items-center gap-2 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs">
+                                                <span className={`font-semibold ${isBuy ? "text-emerald-700" : "text-rose-700"}`}>
+                                                    {isBuy ? "Long" : "Short"}
+                                                </span>
+                                                <span className="font-semibold text-zinc-900">{trade.symbolName}</span>
+                                                <span className="font-mono text-zinc-600">
+                                                    {Number(trade.quantity ?? 0).toLocaleString()} @ ${Number(trade.price ?? trade.entryPrice ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
+                                                </span>
+                                                {isClosedToday && trade.result !== undefined && (
+                                                    <span className={`font-mono font-semibold ${res > 0 ? "text-emerald-700" : res < 0 ? "text-rose-700" : "text-zinc-700"}`}>
+                                                        {res > 0 ? "+$" : res < 0 ? "-$" : "$"}{Math.abs(res).toFixed(2)}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
                     )}
 
                     {editor && (
                         <BubbleMenu editor={editor}>
-                            <div className="flex gap-1 bg-slate-900 border border-slate-800 text-white rounded-lg p-1 shadow-lg items-center select-none">
+                            <div role="toolbar" aria-label="Text selection formatting" className="flex gap-1 bg-zinc-900 border border-zinc-800 text-white rounded-lg p-1 shadow-lg items-center select-none">
                                 <button
                                     type="button"
+                                    aria-label="Bold"
+                                    aria-pressed={editor.isActive("bold")}
                                     onClick={() => editor.chain().focus().toggleBold().run()}
                                     className={cn(
-                                        "p-1.5 rounded text-xs font-semibold hover:bg-slate-800",
-                                        editor.isActive("bold") ? "text-amber-400 bg-slate-800" : "text-slate-300"
+                                        "p-1.5 rounded text-xs font-semibold hover:bg-zinc-800",
+                                        editor.isActive("bold") ? "text-amber-400 bg-zinc-800" : "text-zinc-300"
                                     )}
                                     title="Bold"
                                 >
@@ -539,10 +617,12 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                 </button>
                                 <button
                                     type="button"
+                                    aria-label="Italic"
+                                    aria-pressed={editor.isActive("italic")}
                                     onClick={() => editor.chain().focus().toggleItalic().run()}
                                     className={cn(
-                                        "p-1.5 rounded text-xs italic hover:bg-slate-800",
-                                        editor.isActive("italic") ? "text-amber-400 bg-slate-800" : "text-slate-300"
+                                        "p-1.5 rounded text-xs italic hover:bg-zinc-800",
+                                        editor.isActive("italic") ? "text-amber-400 bg-zinc-800" : "text-zinc-300"
                                     )}
                                     title="Italic"
                                 >
@@ -550,22 +630,26 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                 </button>
                                 <button
                                     type="button"
+                                    aria-label="Strikethrough"
+                                    aria-pressed={editor.isActive("strike")}
                                     onClick={() => editor.chain().focus().toggleStrike().run()}
                                     className={cn(
-                                        "p-1.5 rounded text-xs line-through hover:bg-slate-800",
-                                        editor.isActive("strike") ? "text-amber-400 bg-slate-800" : "text-slate-300"
+                                        "p-1.5 rounded text-xs line-through hover:bg-zinc-800",
+                                        editor.isActive("strike") ? "text-amber-400 bg-zinc-800" : "text-zinc-300"
                                     )}
                                     title="Strikethrough"
                                 >
                                     S
                                 </button>
-                                <div className="w-px h-3.5 bg-slate-700 mx-1" />
+                                <div className="w-px h-3.5 bg-zinc-700 mx-1" aria-hidden="true" />
                                 <button
                                     type="button"
+                                    aria-label="Inline code"
+                                    aria-pressed={editor.isActive("code")}
                                     onClick={() => editor.chain().focus().toggleCode().run()}
                                     className={cn(
-                                        "p-1.5 rounded text-xs font-mono hover:bg-slate-800",
-                                        editor.isActive("code") ? "text-amber-400 bg-slate-800" : "text-slate-300"
+                                        "p-1.5 rounded text-xs font-mono hover:bg-zinc-800",
+                                        editor.isActive("code") ? "text-amber-400 bg-zinc-800" : "text-zinc-300"
                                     )}
                                     title="Code"
                                 >
@@ -584,10 +668,10 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                 <aside className="hidden h-full w-64 min-w-0 shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-zinc-50/70 p-4 xl:flex 2xl:w-80">
                 <div className="mb-3 flex items-center justify-between border-b border-zinc-200 pb-3">
                     <div className="flex items-center gap-2">
-                        <Activity className="h-4 w-4 text-zinc-600" />
-                        <h3 className="text-sm font-semibold text-zinc-800">
+                        <Activity className="h-4 w-4 text-zinc-600" aria-hidden="true" />
+                        <h2 className="text-sm font-semibold text-zinc-800">
                             Day executions
-                        </h3>
+                        </h2>
                     </div>
                     <span className="font-mono text-xs tabular-nums text-zinc-500">
                         {tradesForDay.length} events
@@ -596,7 +680,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
 
                 {/* Day P&L & Volume Summary */}
                 <div className="grid grid-cols-2 gap-2 mb-4">
-                    <div className="p-3 rounded-xl border border-slate-200/80 bg-white">
+                    <div className="p-3 rounded-lg border border-zinc-200 bg-white">
                         <span className="block text-xs font-medium text-zinc-500">
                             Realized P&amp;L
                         </span>
@@ -606,10 +690,10 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                     ? "text-emerald-700"
                                     : realizedPnL < 0
                                     ? "text-rose-700"
-                                    : "text-slate-600"
+                                    : "text-zinc-700"
                             }`}
                         >
-                            {realizedPnL >= 0 ? "+$" : "-$"}
+                            {realizedPnL > 0 ? "+$" : realizedPnL < 0 ? "-$" : "$"}
                             {Math.abs(realizedPnL).toLocaleString("en-US", {
                                 minimumFractionDigits: 2,
                                 maximumFractionDigits: 2,
@@ -617,11 +701,11 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                         </p>
                     </div>
 
-                    <div className="p-3 rounded-xl border border-slate-200/80 bg-white">
+                    <div className="p-3 rounded-lg border border-zinc-200 bg-white">
                         <span className="block text-xs font-medium text-zinc-500">
                             Fills activity
                         </span>
-                        <p className="text-sm font-bold font-mono text-slate-800 tabular-nums mt-1">
+                        <p className="text-sm font-bold font-mono text-zinc-800 tabular-nums mt-1">
                             {closedCount} exits · {openedCount} entries
                         </p>
                     </div>
@@ -642,48 +726,50 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                             return (
                                 <div
                                     key={trade.id}
-                                    className="p-3 rounded-xl border border-slate-200/80 bg-white hover:border-slate-300 transition-colors shadow-2xs space-y-1.5"
+                                    className="p-3 rounded-lg border border-zinc-200 bg-white hover:border-zinc-300 transition-colors space-y-1.5"
                                 >
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-1.5">
                                             <span
-                                                className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border uppercase ${
+                                                className={`text-xs font-mono font-semibold px-1.5 py-0.5 rounded border ${
                                                     isBuy
-                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
-                                                        : "bg-rose-50 text-rose-700 border-rose-200/80"
+                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                        : "bg-rose-50 text-rose-700 border-rose-200"
                                                 }`}
                                             >
                                                 {isBuy ? "Long" : "Short"}
                                             </span>
-                                            <span className="text-xs font-bold text-slate-900">
+                                            <span className="text-xs font-bold text-zinc-900">
                                                 {trade.symbolName}
                                             </span>
                                         </div>
 
-                                        <span className="text-[10px] font-mono font-semibold text-slate-500">
+                                        <span className="text-xs font-mono font-medium text-zinc-600">
                                             {trade.eventType === "open" ? "Opened" : trade.eventType === "add" ? "Added" : trade.eventType === "reduce" ? "Reduced" : "Closed"}
                                         </span>
                                     </div>
 
-                                    <div className="flex items-center justify-between text-xs font-mono tabular-nums text-slate-600">
+                                    <div className="flex items-center justify-between text-xs font-mono tabular-nums text-zinc-600">
                                         <span>
-                                            Qty: {Number(trade.quantity ?? 0).toLocaleString()} @ ${Number(trade.price ?? trade.entryPrice ?? 0).toFixed(2)}
+                                            Qty: {Number(trade.quantity ?? 0).toLocaleString()} @ ${Number(trade.price ?? trade.entryPrice ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
                                         </span>
 
                                         {isClosedToday && trade.result !== undefined && (
                                             <span
                                                 className={`font-bold ${
-                                                    result >= 0
+                                                    result > 0
                                                         ? "text-emerald-700 inline-flex items-center gap-0.5"
-                                                        : "text-rose-700 inline-flex items-center gap-0.5"
+                                                        : result < 0
+                                                        ? "text-rose-700 inline-flex items-center gap-0.5"
+                                                        : "text-zinc-700 inline-flex items-center gap-0.5"
                                                 }`}
                                             >
-                                                {result >= 0 ? (
-                                                    <TrendingUp className="w-3 h-3" />
-                                                ) : (
-                                                    <TrendingDown className="w-3 h-3" />
-                                                )}
-                                                {result >= 0 ? "+$" : "-$"}
+                                                {result > 0 ? (
+                                                    <TrendingUp className="w-3 h-3" aria-hidden="true" />
+                                                ) : result < 0 ? (
+                                                    <TrendingDown className="w-3 h-3" aria-hidden="true" />
+                                                ) : null}
+                                                {result > 0 ? "+$" : result < 0 ? "-$" : "$"}
                                                 {Math.abs(result).toFixed(2)}
                                             </span>
                                         )}
@@ -692,12 +778,12 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                             );
                         })
                     ) : (
-                        <div className="p-6 text-center border border-dashed border-slate-200 rounded-xl bg-white/70">
-                            <Layers className="w-6 h-6 text-slate-300 mx-auto mb-1.5" />
-                            <p className="text-xs text-slate-500 font-medium">
+                        <div className="p-6 text-center border border-dashed border-zinc-200 rounded-lg bg-white/70">
+                            <Layers className="w-6 h-6 text-zinc-300 mx-auto mb-1.5" aria-hidden="true" />
+                            <p className="text-xs text-zinc-600 font-medium">
                                 No trade executions on this date.
                             </p>
-                            <p className="text-[11px] text-slate-400 mt-0.5">
+                            <p className="text-xs text-zinc-500 mt-0.5">
                                 Market reflections only.
                             </p>
                         </div>
@@ -707,17 +793,32 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
             )}
 
             {/* Delete Confirmation Dialog */}
-            <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-                <DialogContent className="max-w-sm">
+            <Dialog
+                open={isDeleteDialogOpen}
+                onOpenChange={(open) => {
+                    if (!open && isDeleting) return;
+                    setIsDeleteDialogOpen(open);
+                }}
+            >
+                <DialogContent
+                    className="max-w-sm"
+                    aria-busy={isDeleting}
+                    onEscapeKeyDown={(e) => {
+                        if (isDeleting) e.preventDefault();
+                    }}
+                    onPointerDownOutside={(e) => {
+                        if (isDeleting) e.preventDefault();
+                    }}
+                >
                     <div className="sm:max-w-[380px] flex flex-col justify-between min-h-[120px]">
                         <DialogHeader className="mb-2">
-                            <DialogTitle className="text-lg font-semibold text-slate-800">
+                            <DialogTitle className="text-lg font-semibold text-zinc-900">
                                 Delete Journal Entry
                             </DialogTitle>
+                            <DialogDescription className="text-sm text-zinc-600">
+                                Are you sure you want to delete the journal entry for this day? This action cannot be undone.
+                            </DialogDescription>
                         </DialogHeader>
-                        <p className="text-sm text-slate-600">
-                            Are you sure you want to delete the journal entry for this day? This action cannot be undone.
-                        </p>
                         <div className="flex gap-3 justify-end mt-6">
                             <DialogClose asChild>
                                 <Button
@@ -734,11 +835,11 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                 size="sm"
                                 onClick={handleDelete}
                                 disabled={isDeleting}
-                                className="bg-rose-600 hover:bg-rose-700 text-white gap-2 text-xs font-semibold"
+                                className="bg-rose-700 hover:bg-rose-800 text-white gap-2 text-xs font-semibold"
                             >
                                 {isDeleting ? (
                                     <>
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                                         Deleting...
                                     </>
                                 ) : (

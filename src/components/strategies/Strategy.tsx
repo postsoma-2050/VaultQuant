@@ -19,10 +19,12 @@ import StrategyHistory from "./StrategyHistory";
 
 export default function StrategyCard({
     strategy,
-    hideAll = false
+    hideAll = false,
+    onOpenChange,
 }: {
     strategy: Strategy;
     hideAll?: boolean;
+    onOpenChange?: (open: boolean) => void;
 }) {
     const [isOpen, setIsOpen] = useState(true);
     const lastHideAll = useRef(hideAll);
@@ -46,14 +48,21 @@ export default function StrategyCard({
             collapsible
             className="w-full"
             value={isOpen ? "item-1" : ""}
-            onValueChange={(value) => setIsOpen(value === "item-1")}
+            onValueChange={(value) => {
+                const nextOpen = value === "item-1";
+                setIsOpen(nextOpen);
+                onOpenChange?.(nextOpen);
+            }}
         >
             <AccordionItem
                 value="item-1"
                 className="group overflow-hidden rounded-lg border border-zinc-200 bg-white"
             >
                 <div className="flex items-center justify-between gap-3 px-3 py-2.5">
-                    <AccordionTrigger className="min-w-0 flex-1 rounded-md py-1 pr-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400">
+                    <AccordionTrigger
+                        headingLevel="h2"
+                        className="min-w-0 flex-1 rounded-md py-1 pr-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+                    >
                         <div className="flex min-w-0 items-center gap-3 text-left">
                             <ChevronDown
                                 aria-hidden="true"

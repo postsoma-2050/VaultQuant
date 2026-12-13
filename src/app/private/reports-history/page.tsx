@@ -42,6 +42,14 @@ function RiskStatus({ report }: { report: ReportsEntry }) {
     </span>;
 }
 
+function formatLotSummary(report: ReportsEntry): string {
+    if (!report.hasPositionSnapshot && report.openPositionsCount == null) {
+        return "No position snapshot";
+    }
+    const count = report.openPositionsCount ?? 0;
+    return `${count} open ${count === 1 ? "lot" : "lots"}`;
+}
+
 function Pnl({ value }: { value: number | null | undefined }) {
     if (value == null || !Number.isFinite(value)) return <span className="text-zinc-500">Unavailable</span>;
     return <span className={`whitespace-nowrap font-mono tabular-nums ${value < 0 ? "text-rose-700" : value > 0 ? "text-emerald-700" : "text-zinc-700"}`}>
@@ -117,7 +125,10 @@ export default function ReportsHistory() {
         try {
             const result = await deleteReportFromDB(id);
             if (!result?.success) throw new Error("Delete failed");
+            const remainingCount = filtered.length - 1;
+            const nextTotalPages = Math.max(1, Math.ceil(remainingCount / PAGE_SIZE));
             setReports((previous) => previous.filter((item) => item.reportId !== id));
+            setPage((prev) => Math.min(prev, nextTotalPages));
             setToDelete(null);
             toast.success("Report deleted");
         } catch {
@@ -127,10 +138,10 @@ export default function ReportsHistory() {
     const resetFilters = () => { setQuery(""); setRisk("all"); setFavorites(false); setPage(1); };
     const actionButtons = (report: ReportsEntry) => <div className="flex items-center justify-end gap-1">
         <button type="button" disabled={pending.has(report.reportId)} aria-label={report.isFavorite ? "Remove favorite" : "Add favorite"} aria-pressed={report.isFavorite} title={report.isFavorite ? "Remove favorite" : "Add favorite"} onClick={() => void toggleFavorite(report)} className="report-icon-button">
-            <Star size={15} className={report.isFavorite ? "fill-amber-400 text-amber-700" : ""} />
+            <Star size={15} aria-hidden="true" className={report.isFavorite ? "fill-amber-400 text-amber-700" : ""} />
         </button>
-        <button type="button" disabled={pending.has(report.reportId)} aria-label={`Delete report from ${reportDate(report.createdAt).date}`} title="Delete report" onClick={() => setToDelete(report)} className="report-icon-button hover:!text-rose-700"><Trash2 size={15} /></button>
-        <Link href={`/private/reports-history/${report.reportId}`} aria-label={`Open report from ${reportDate(report.createdAt).date}`} title="Open report" className="report-icon-button"><ArrowRight size={15} /></Link>
+        <button type="button" disabled={pending.has(report.reportId)} aria-label={`Delete report from ${reportDate(report.createdAt).date}`} title="Delete report" onClick={() => setToDelete(report)} className="report-icon-button hover:!text-rose-700"><Trash2 size={15} aria-hidden="true" /></button>
+        <Link href={`/private/reports-history/${report.reportId}`} aria-label={`Open report from ${reportDate(report.createdAt).date}`} title="Open report" className="report-icon-button"><ArrowRight size={15} aria-hidden="true" /></Link>
     </div>;
 
     return <section className="reports-page mx-auto flex w-full max-w-[1600px] min-w-0 flex-col gap-5 px-6 py-6 text-[13px] text-zinc-800 [&>*]:shrink-0">
@@ -140,12 +151,12 @@ export default function ReportsHistory() {
                 <p className="mt-1 text-sm text-zinc-600">Saved analysis and position snapshots.</p>
             </div>
             <div className="flex shrink-0 items-center gap-3">
-                <div className="inline-flex rounded-md border border-zinc-200 bg-white p-0.5" aria-label="Report layout">
+                <div role="group" className="inline-flex rounded-md border border-zinc-200 bg-white p-0.5" aria-label="Report layout">
                     {(["table", "cards"] as const).map((mode) => <button key={mode} type="button" aria-pressed={view === mode} onClick={() => setView(mode)} className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs ${view === mode ? "bg-zinc-100 font-medium text-zinc-900" : "text-zinc-600 hover:bg-zinc-50"}`}>
-                        {mode === "table" ? <LayoutList size={14} /> : <LayoutGrid size={14} />}{mode === "table" ? "Table" : "Cards"}
+                        {mode === "table" ? <LayoutList size={14} aria-hidden="true" /> : <LayoutGrid size={14} aria-hidden="true" />}{mode === "table" ? "Table" : "Cards"}
                     </button>)}
                 </div>
-                <Link href="/private/tradeAI" className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-zinc-900 px-3 text-sm font-medium text-white hover:bg-zinc-800">New report<ArrowRight size={14} /></Link>
+                <Link href="/private/tradeAI" className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-zinc-900 px-3 text-sm font-medium text-white hover:bg-zinc-800">New report<ArrowRight size={14} aria-hidden="true" /></Link>
             </div>
         </header>
 
@@ -163,13 +174,13 @@ export default function ReportsHistory() {
             <select aria-label="Filter by risk" value={risk} onChange={(event) => { setRisk(event.target.value as RiskFilter); setPage(1); }} className="h-9 rounded-md border border-zinc-300 bg-white px-2 text-sm">
                 <option value="all">All risk levels</option><option value="critical">High risk</option><option value="warning">Warnings</option><option value="clear">No flags</option><option value="unassessed">Not assessed</option>
             </select>
-            <button type="button" aria-pressed={favorites} onClick={() => { setFavorites(!favorites); setPage(1); }} className={`inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm ${favorites ? "border-zinc-800 bg-zinc-100" : "border-zinc-300 bg-white hover:bg-zinc-50"}`}><Star size={14} />Favorites</button>
+            <button type="button" aria-pressed={favorites} onClick={() => { setFavorites(!favorites); setPage(1); }} className={`inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm ${favorites ? "border-zinc-800 bg-zinc-100" : "border-zinc-300 bg-white hover:bg-zinc-50"}`}><Star size={14} aria-hidden="true" />Favorites</button>
             <select aria-label="Sort reports" value={order} onChange={(event) => { setOrder(event.target.value); setPage(1); }} className="ml-auto h-9 rounded-md border border-zinc-300 bg-white px-2 text-sm"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select>
         </div>
 
         {view === "table" && visible.length > 0 && <div className="report-scroll-hint items-center justify-between gap-3 text-xs text-zinc-600">
             <span>Scroll across for P&amp;L, risk flags and actions.</span>
-            <div className="flex gap-1"><button type="button" aria-label="Scroll table left" className="report-icon-button border border-zinc-200 bg-white" onClick={() => tableScroll.current?.scrollBy({ left: -300 })}><ChevronLeft size={14} /></button><button type="button" aria-label="Scroll table right" className="report-icon-button border border-zinc-200 bg-white" onClick={() => tableScroll.current?.scrollBy({ left: 300 })}><ChevronRight size={14} /></button></div>
+            <div className="flex gap-1"><button type="button" aria-label="Scroll table left" className="report-icon-button border border-zinc-200 bg-white" onClick={() => tableScroll.current?.scrollBy({ left: -300 })}><ChevronLeft size={14} aria-hidden="true" /></button><button type="button" aria-label="Scroll table right" className="report-icon-button border border-zinc-200 bg-white" onClick={() => tableScroll.current?.scrollBy({ left: 300 })}><ChevronRight size={14} aria-hidden="true" /></button></div>
         </div>}
         {loading ? <div role="status" className="rounded-md border border-zinc-200 bg-white p-6 text-zinc-600">Loading reports...</div>
             : error ? <div role="alert" className="rounded-md border border-zinc-200 bg-white p-6"><p>{error}</p><Button variant="outline" onClick={() => void fetchReports()} className="mt-3">Retry</Button></div>
@@ -188,8 +199,8 @@ export default function ReportsHistory() {
                     <tbody className="divide-y divide-zinc-100">{visible.map((report) => {
                         const date = reportDate(report.createdAt);
                         return <tr key={report.reportId} className="align-top hover:bg-zinc-50/70">
-                            <td className="px-4 py-4"><Link href={`/private/reports-history/${report.reportId}`} className="whitespace-nowrap font-medium text-zinc-900 underline-offset-4 hover:underline">{date.date}</Link><time dateTime={report.createdAt} className="mt-1 block tabular-nums text-xs text-zinc-600">{date.time}</time></td>
-                            <td className="px-4 py-4"><span className="text-zinc-900">{report.openPositionsCount ?? 0} open lots</span><p className="mt-1 break-words text-xs leading-5 text-zinc-600">{report.instruments?.join(", ") || "No position snapshot"}</p></td>
+                            <td className="px-4 py-4"><Link href={`/private/reports-history/${report.reportId}`} className="inline-flex min-h-6 items-center whitespace-nowrap font-medium text-zinc-900 underline-offset-4 hover:underline">{date.date}</Link><time dateTime={report.createdAt} className="mt-1 block tabular-nums text-xs text-zinc-600">{date.time}</time></td>
+                            <td className="px-4 py-4"><span className="text-zinc-900">{formatLotSummary(report)}</span>{report.instruments?.length ? <p className="mt-1 break-words text-xs leading-5 text-zinc-600">{report.instruments.join(", ")}</p> : null}</td>
                             <td className="px-4 py-4 leading-6 text-zinc-700">{report.keyObservation || `${report.numberOfMessages} analysis items`}</td>
                             <td className="px-4 py-4 text-right"><Pnl value={report.totalUnrealizedPnL} /></td>
                             <td className="px-4 py-4"><RiskStatus report={report} /></td><td className="px-3 py-3">{actionButtons(report)}</td>
@@ -199,16 +210,16 @@ export default function ReportsHistory() {
             </div> : <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">{visible.map((report) => {
                 const date = reportDate(report.createdAt);
                 return <article key={report.reportId} className="flex min-w-0 flex-col rounded-md border border-zinc-200 bg-white p-4">
-                    <div className="flex items-center justify-between gap-2"><Link href={`/private/reports-history/${report.reportId}`} className="font-medium underline-offset-4 hover:underline">{date.date} <span className="ml-1 text-xs text-zinc-600">{date.time}</span></Link>{actionButtons(report)}</div>
+                    <div className="flex items-center justify-between gap-2"><Link href={`/private/reports-history/${report.reportId}`} className="inline-flex min-h-6 items-center font-medium underline-offset-4 hover:underline">{date.date} <span className="ml-1 text-xs text-zinc-600">{date.time}</span></Link>{actionButtons(report)}</div>
                     <p className="mt-3 flex-1 leading-6">{report.keyObservation || `${report.numberOfMessages} analysis items`}</p>
-                    <p className="mt-2 break-words text-xs text-zinc-600">{report.openPositionsCount ?? 0} open lots{report.instruments?.length ? ` · ${report.instruments.join(", ")}` : ""}</p>
+                    <p className="mt-2 break-words text-xs text-zinc-600">{formatLotSummary(report)}{report.instruments?.length ? ` · ${report.instruments.join(", ")}` : ""}</p>
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3"><RiskStatus report={report} /><Pnl value={report.totalUnrealizedPnL} /></div>
                 </article>;
             })}</div>}
 
         {!loading && !error && <footer className="flex flex-wrap items-center justify-between gap-3 pb-4 text-xs text-zinc-600" aria-live="polite">
             <span>{filtered.length ? `${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(currentPage * PAGE_SIZE, filtered.length)} of ${filtered.length} reports` : "0 reports"}{filtered.length !== reports.length ? ` (${reports.length} total)` : ""}</span>
-            {totalPages > 1 && <div className="flex items-center gap-3"><Button variant="outline" size="sm" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1} aria-label="Previous page"><ChevronLeft size={14} /></Button><span>Page {currentPage} of {totalPages}</span><Button variant="outline" size="sm" onClick={() => setPage(currentPage + 1)} disabled={currentPage === totalPages} aria-label="Next page"><ChevronRight size={14} /></Button></div>}
+            {totalPages > 1 && <div className="flex items-center gap-3"><Button variant="outline" size="sm" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 1} aria-label="Previous page"><ChevronLeft size={14} aria-hidden="true" /></Button><span>Page {currentPage} of {totalPages}</span><Button variant="outline" size="sm" onClick={() => setPage(currentPage + 1)} disabled={currentPage === totalPages} aria-label="Next page"><ChevronRight size={14} aria-hidden="true" /></Button></div>}
         </footer>}
         <Dialog open={Boolean(toDelete)} onOpenChange={(open) => { if (!open && !pending.has(toDelete?.reportId ?? "")) setToDelete(null); }}>
             <DialogContent onEscapeKeyDown={(event) => { if (pending.has(toDelete?.reportId ?? "")) event.preventDefault(); }}>

@@ -1,50 +1,26 @@
 import { Trades } from "@/types";
+import { AnalyticsRange, getAnalyticsCloses, parseStatisticsDate } from "./getDataForSummary";
 
 export function helperFunctionSP500vsYourReturns(
     trades: Trades[],
-    capital: string | undefined
+    capital: string | undefined,
+    range?: AnalyticsRange
 ): [number[], string[], number[]] {
     if (trades.length === 0 || capital === undefined) {
         return [[], [], []];
     }
     const initialCapital = parseFloat(capital) || 0;
 
-    // Build a flat list of { closeDt, result } covering:
-    //   1. Fully-closed trades  (trade.closeDate  + trade.result)
-    //   2. Partially-closed open trades (each closeEvent.date + closeEvent.result)
+    // Use the same event timestamps and range as the Summary series.
     interface RealisedEvent {
         closeDt: Date;
         result: number;
     }
 
-    /** Parse a YYYY-MM-DD or ISO string as a local-calendar date (no UTC shift). */
-    function parseLocalDate(dateStr: string): Date {
-        const datePart = dateStr.split("T")[0];
-        const [y, m, d] = datePart.split("-").map(Number);
-        return new Date(y, m - 1, d);
-    }
-
-    const realisedEvents: RealisedEvent[] = [];
-
-    for (const trade of trades) {
-        if (trade.closeEvents && trade.closeEvents.length > 0) {
-            // Trade with adjustment/close events (each recorded on its actual date)
-            for (const ev of trade.closeEvents) {
-                const evResult = ev.result || 0;
-                if (evResult === 0 || !ev.date) continue;
-                realisedEvents.push({
-                    closeDt: parseLocalDate(ev.date),
-                    result: evResult,
-                });
-            }
-        } else if (trade.closeDate && trade.closeDate !== "") {
-            // Legacy fully-closed trade without closeEvents
-            realisedEvents.push({
-                closeDt: parseLocalDate(trade.closeDate),
-                result: parseFloat(trade.result || "0") || 0,
-            });
-        }
-    }
+    const realisedEvents: RealisedEvent[] = getAnalyticsCloses(trades, range).map(close => ({
+        closeDt: parseStatisticsDate(close.date, close.time),
+        result: close.result,
+    }));
 
     if (realisedEvents.length === 0) {
         return [[], [], []];
@@ -55,13 +31,15 @@ export function helperFunctionSP500vsYourReturns(
         realisedEvents[0].closeDt
     );
 
-    const today = new Date();
-    const totalRangeMs = today.getTime() - earliestCloseDate.getTime();
+    const start = range?.start ?? earliestCloseDate;
+    const end = range?.end ?? new Date();
+    const totalRangeMs = end.getTime() - start.getTime();
+    if (totalRangeMs < 0) return [[], [], []];
 
     const boundaries: Date[] = [];
     for (let i = 1; i <= 6; i++) {
         boundaries.push(
-            new Date(earliestCloseDate.getTime() + (totalRangeMs * i) / 6)
+            new Date(start.getTime() + (totalRangeMs * i) / 6)
         );
     }
 
@@ -70,9 +48,8 @@ export function helperFunctionSP500vsYourReturns(
     const sp500Alternative: number[] = [];
 
     const totalMonths =
-        (today.getFullYear() - earliestCloseDate.getFullYear()) * 12 +
-        today.getMonth() -
-        earliestCloseDate.getMonth();
+        (end.getFullYear() - start.getFullYear()) * 12 +
+        end.getMonth() - start.getMonth();
 
     boundaries.forEach((boundaryDate, i) => {
         let cumulativePnL = 0;
@@ -95,7 +72,7 @@ export function helperFunctionSP500vsYourReturns(
             );
         }
 
-        const msDiff = boundaryDate.getTime() - earliestCloseDate.getTime();
+        const msDiff = boundaryDate.getTime() - start.getTime();
         const yearsDiff = msDiff / (365.25 * 24 * 3600 * 1000);
         sp500Alternative.push(
             Math.floor(initialCapital * Math.pow(1 + 0.1, yearsDiff))

@@ -4,18 +4,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { FileText, FolderOpen, Sparkles, ShieldCheck, Database, ArrowRight, Activity, Clock, BarChart3, AlertTriangle } from "lucide-react";
+import { FileText, FolderOpen, ShieldCheck, ArrowRight, Activity, Clock, BarChart3, AlertTriangle } from "lucide-react";
 import { useAppSelector } from "@/redux/store";
 
 export default function AIReportControls() {
     const router = useRouter();
     const trades = useAppSelector((state) => state.tradeRecords.listOfTrades);
     const [loading, setLoading] = useState(false);
+    const isLoadingTrades = trades === null;
     const tradeCount = trades?.length ?? 0;
-    const canGenerate = tradeCount >= 3;
+    const canGenerate = !isLoadingTrades && tradeCount >= 3;
 
     const handleNavigate = async () => {
-        if (loading) return;
+        if (loading || isLoadingTrades) return;
         setLoading(true);
 
         if (!canGenerate) {
@@ -30,143 +31,152 @@ export default function AIReportControls() {
     };
 
     return (
-        <div className="min-h-full w-full space-y-4 bg-zinc-50/50 p-4 text-zinc-900 md:p-6">
-            
-            {/* BENTO CARD 1: Header Banner Card (Span 12) */}
-            <div className="w-full p-5 md:p-6 rounded-2xl bg-white border border-zinc-200/80 shadow-xs relative overflow-hidden">
-                <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-h-full w-full space-y-5 bg-zinc-50 p-4 text-zinc-900 md:p-6">
+            <div className="w-full rounded-lg border border-zinc-200 bg-white p-5 md:p-6">
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                     <div className="space-y-1.5">
                         <div className="flex items-center gap-2.5">
-                            <div className="p-2 rounded-xl bg-zinc-100 text-zinc-700 border border-zinc-200 shadow-xs">
-                                <FileText size={18} />
+                            <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-2 text-zinc-700">
+                                <FileText size={18} aria-hidden="true" />
                             </div>
-                            <div className="flex items-center gap-2">
-                                <h2 className="text-xl font-bold text-zinc-900 tracking-tight">
-                                    Trading Reports
-                                </h2>
-                                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600 border border-zinc-200 uppercase tracking-wider">
-                                    VaultQuant Engine
-                                </span>
-                            </div>
+                            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">
+                                Trading Reports
+                            </h1>
                         </div>
-                        <p className="text-xs text-zinc-500 max-w-xl leading-relaxed">
-                            Review money management, instrument performance, and timing from your trade history.
+                        <p className="max-w-xl text-sm leading-relaxed text-zinc-600">
+                            Review money management, instrument performance, and timing patterns from your recorded trades.
                         </p>
                     </div>
 
-                    {/* Clean Monospace Metric Badge */}
-                        <div className="flex shrink-0 items-center gap-2 self-start rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-mono text-zinc-700 sm:self-auto">
-                        <Activity size={14} className="text-zinc-500" />
-                        <span>{tradeCount} trades recorded</span>
+                    <div className="flex shrink-0 items-center gap-2 self-start rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium tabular-nums text-zinc-700 sm:self-auto">
+                        <Activity size={14} className="text-zinc-500" aria-hidden="true" />
+                        <span>
+                            {isLoadingTrades
+                                ? "Loading trades..."
+                                : `${tradeCount} ${tradeCount === 1 ? "trade" : "trades"} recorded`}
+                        </span>
                     </div>
                 </div>
             </div>
 
-            {/* BENTO GRID ROW 2: Primary Actions Grid (Span 7 + Span 5) */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                
-                {/* BENTO CARD 2: Primary Action Card - Generate AI Report (Span 7) */}
-                <div className="md:col-span-7 p-5 md:p-6 rounded-2xl bg-white border border-zinc-200/80 flex flex-col justify-between gap-5 shadow-xs hover:border-zinc-300 transition-all">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+                <div className="flex flex-col justify-between gap-5 rounded-lg border border-zinc-200 bg-white p-5 md:col-span-7 md:p-6">
                     <div className="space-y-3">
                         <div className="flex items-center justify-between">
-                            <div className="w-9 h-9 rounded-xl bg-zinc-100 border border-zinc-200 text-zinc-800 flex items-center justify-center shadow-xs">
-                                <Sparkles size={18} />
+                            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-800">
+                                <FileText size={18} aria-hidden="true" />
                             </div>
-                            <span className="text-[10px] font-mono text-zinc-400 flex items-center gap-1">
-                                <Database size={12} className="text-emerald-600" /> LOCAL-FIRST
+                            <span className="text-xs font-medium text-zinc-500">
+                                Rule analysis + AI review
                             </span>
                         </div>
 
                         <div>
-                            <h3 className="text-base font-bold text-zinc-900 tracking-tight">
-                                Generate AI Performance Report
-                            </h3>
-                            <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
-                                Run rule engine &amp; LLM reasoning model on your trading history for behavioral diagnostics.
+                            <h2 className="text-base font-semibold tracking-tight text-zinc-900">
+                                Generate Performance Report
+                            </h2>
+                            <p className="mt-1 text-sm leading-relaxed text-zinc-600">
+                                Evaluate position sizing rules, winning and losing instruments, and 3-hour time windows.
                             </p>
                         </div>
 
-                        {/* Quantitative Rule Check Tags */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-zinc-100 text-[11px] font-mono text-zinc-600">
-                            <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-zinc-50 border border-zinc-200/80">
-                                <ShieldCheck size={13} className="text-emerald-600 shrink-0" />
+                        <div className="grid grid-cols-1 gap-2 border-t border-zinc-100 pt-3 text-xs text-zinc-700 sm:grid-cols-3">
+                            <div className="flex items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 p-2">
+                                <ShieldCheck size={14} className="shrink-0 text-emerald-700" aria-hidden="true" />
                                 <span className="truncate">Money Management</span>
                             </div>
-                            <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-zinc-50 border border-zinc-200/80">
-                                <BarChart3 size={13} className="text-blue-600 shrink-0" />
+                            <div className="flex items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 p-2">
+                                <BarChart3 size={14} className="shrink-0 text-blue-700" aria-hidden="true" />
                                 <span className="truncate">Win-Rate by Asset</span>
                             </div>
-                            <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-zinc-50 border border-zinc-200/80">
-                                <Clock size={13} className="text-amber-600 shrink-0" />
+                            <div className="flex items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 p-2">
+                                <Clock size={14} className="shrink-0 text-amber-700" aria-hidden="true" />
                                 <span className="truncate">3-Hour Windows</span>
                             </div>
                         </div>
                     </div>
 
-                    <button
-                        onClick={handleNavigate}
-                        disabled={loading || !canGenerate}
-                        className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-zinc-900 px-5 py-3 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-400"
-                    >
-                        {canGenerate ? (
-                            <FileText size={15} />
-                        ) : (
-                            <AlertTriangle size={15} />
+                    <div className="space-y-2.5">
+                        <button
+                            type="button"
+                            onClick={handleNavigate}
+                            disabled={loading || isLoadingTrades || !canGenerate}
+                            className="flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-600"
+                        >
+                            {isLoadingTrades || canGenerate ? (
+                                <FileText size={15} aria-hidden="true" />
+                            ) : (
+                                <AlertTriangle size={15} aria-hidden="true" />
+                            )}
+                            <span>
+                                {isLoadingTrades
+                                    ? "Loading trade history..."
+                                    : loading
+                                    ? "Opening report..."
+                                    : canGenerate
+                                    ? "Generate report"
+                                    : `3 trades required (${tradeCount}/3)`}
+                            </span>
+                            {canGenerate && <ArrowRight size={15} aria-hidden="true" />}
+                        </button>
+                        {!isLoadingTrades && !canGenerate && (
+                            <div className="flex items-center justify-between gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600">
+                                <span>
+                                    Record {3 - tradeCount} more {3 - tradeCount === 1 ? "trade" : "trades"} to unlock reports.
+                                </span>
+                                <Link
+                                    href="/private/calendar"
+                                    className="shrink-0 font-medium text-zinc-900 underline underline-offset-2 hover:text-zinc-700"
+                                >
+                                    Add trades in Calendar
+                                </Link>
+                            </div>
                         )}
-                        <span>
-                            {loading
-                                ? "Opening report..."
-                                : canGenerate
-                                ? "Generate report"
-                                : "3 trades required"}
-                        </span>
-                        {canGenerate && <ArrowRight size={15} />}
-                    </button>
+                    </div>
                 </div>
 
-                {/* BENTO CARD 3: Archive Secondary Card - Past Reports (Span 5) */}
-                <div className="md:col-span-5 p-5 md:p-6 rounded-2xl bg-white border border-zinc-200/80 flex flex-col justify-between gap-5 shadow-xs hover:border-zinc-300 transition-all">
+                <div className="flex flex-col justify-between gap-5 rounded-lg border border-zinc-200 bg-white p-5 md:col-span-5 md:p-6">
                     <div className="space-y-3">
                         <div className="flex items-center justify-between">
-                            <div className="w-9 h-9 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-700 flex items-center justify-center">
-                                <FolderOpen size={18} />
+                            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700">
+                                <FolderOpen size={18} aria-hidden="true" />
                             </div>
-                            <span className="text-[10px] font-mono text-zinc-400">SQLITE ARCHIVE</span>
+                            <span className="text-xs font-medium text-zinc-500">
+                                Saved locally
+                            </span>
                         </div>
 
                         <div>
-                            <h3 className="text-base font-bold text-zinc-900 tracking-tight">
+                            <h2 className="text-base font-semibold tracking-tight text-zinc-900">
                                 Past Reports Archive
-                            </h3>
-                            <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
-                                Access your historical AI trade diagnoses stored locally in your database.
+                            </h2>
+                            <p className="mt-1 text-sm leading-relaxed text-zinc-600">
+                                Revisit saved performance reports, risk snapshots, and follow-up Q&amp;A threads.
                             </p>
                         </div>
 
-                        {/* Embed Preview Items */}
-                        <div className="space-y-1.5 pt-2 border-t border-zinc-100 text-[11px] font-mono text-zinc-600">
-                            <div className="p-2 rounded-lg bg-zinc-50 border border-zinc-200/80 flex items-center justify-between">
-                                <span>Storage Engine</span>
-                                <span className="text-zinc-500 font-semibold">SQLite reports</span>
+                        <div className="space-y-2 border-t border-zinc-100 pt-3 text-xs text-zinc-700">
+                            <div className="flex items-center justify-between rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2">
+                                <span>Includes</span>
+                                <span className="font-medium text-zinc-900">Rules &amp; follow-up notes</span>
                             </div>
-                            <div className="p-2 rounded-lg bg-zinc-50 border border-zinc-200/80 flex items-center justify-between">
-                                <span>Audit Scope</span>
-                                <span className="text-zinc-500 font-semibold">VWAP &amp; Discipline</span>
+                            <div className="flex items-center justify-between rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2">
+                                <span>Exposure snapshot</span>
+                                <span className="font-medium text-zinc-900">Open lots &amp; P/L</span>
                             </div>
                         </div>
                     </div>
 
                     <Link
                         href="/private/reports-history"
-                        className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:bg-zinc-50 active:scale-[0.98] transition-all duration-150 shadow-xs group"
+                        className="flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-200 bg-white px-5 py-2.5 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50"
                     >
-                        <FolderOpen size={15} />
-                        <span>View Archive →</span>
+                        <FolderOpen size={15} aria-hidden="true" />
+                        <span>View Archive</span>
+                        <ArrowRight size={15} aria-hidden="true" />
                     </Link>
                 </div>
-
             </div>
-
         </div>
     );
 }

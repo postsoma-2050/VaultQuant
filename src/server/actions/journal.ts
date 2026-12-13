@@ -50,7 +50,7 @@ export async function saveJournalEntry(date: string, content: Record<string, unk
             });
         }
 
-        revalidatePath("/private/journal");
+        revalidatePath("/private/journal", "layout");
         return { success: true };
     } catch (error) {
         console.error("Error saving journal entry:", error);
@@ -137,7 +137,7 @@ export async function deleteJournalEntry(date: string) {
                 )
             );
 
-        revalidatePath("/private/journal");
+        revalidatePath("/private/journal", "layout");
         revalidatePath("/private/calendar");
         return { success: true };
     } catch (error) {

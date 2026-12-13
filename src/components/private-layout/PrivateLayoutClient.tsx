@@ -59,23 +59,6 @@ export default function PrivateLayoutClient({
         // Only initialize Redux store on initial mount or when store is empty
         if (currentTradesInStore === null) {
             dispatch(setListOfTrades(initialTradeRecords));
-
-            if (initialTradeRecords && initialTradeRecords.length > 0) {
-                const monthVal = getTradeSummary("day", initialTradeRecords);
-                const yearVal = getTradeSummary("month", initialTradeRecords);
-                const particularYearVal = getTradeSummary("year", initialTradeRecords);
-                const detailsVal = getTradeDetailsForEachDay(initialTradeRecords);
-
-                dispatch(setInitialMonthViewSummary(monthVal));
-                dispatch(setInitialYearViewSummary(yearVal));
-                dispatch(setInitialTotalOfParticularYearSummary(particularYearVal));
-                dispatch(setTradeDetailsForEachDay(detailsVal));
-            } else {
-                dispatch(setInitialMonthViewSummary({}));
-                dispatch(setInitialYearViewSummary({}));
-                dispatch(setInitialTotalOfParticularYearSummary({}));
-                dispatch(setTradeDetailsForEachDay({}));
-            }
         }
 
         if (!strategiesInitialized.current) {
@@ -129,12 +112,12 @@ export default function PrivateLayoutClient({
                         {/* VaultQuant Brand Logo & Toggle Button */}
                         <div className={`flex items-center ${isCollapsed ? "justify-center flex-col gap-2" : "justify-between"} px-1 py-1`}>
                             <div className="flex items-center gap-3">
-                                <div className="p-1.5 rounded-xl bg-white border border-zinc-200 text-zinc-800 shadow-xs shrink-0">
-                                    <VaultQuantLogo className="w-5 h-5 text-zinc-900" />
+                                <div className="shrink-0 rounded-lg border border-zinc-200 bg-white p-1.5 text-zinc-800">
+                                    <VaultQuantLogo className="h-5 w-5 text-zinc-900" />
                                 </div>
                                 {!isCollapsed && (
                                     <div>
-                                        <span className="font-bold text-sm tracking-tight text-zinc-900 flex items-center gap-1.5">
+                                        <span className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-zinc-900">
                                             VaultQuant
                                         </span>
                                         <span className="text-xs text-zinc-500">
@@ -145,13 +128,14 @@ export default function PrivateLayoutClient({
                             </div>
 
                             <button
+                                type="button"
                                 onClick={() => setIsCollapsed(!isCollapsed)}
                                 title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
                                 aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
                                 aria-expanded={!isCollapsed}
-                                className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60 transition-colors shrink-0"
+                                className="shrink-0 rounded-lg p-1.5 text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900"
                             >
-                                {isCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+                                {isCollapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
                             </button>
                         </div>
 
@@ -159,11 +143,11 @@ export default function PrivateLayoutClient({
                         <div className="space-y-4">
                             <div>
                                 {!isCollapsed && (
-                                    <p className="px-2 text-[10px] font-mono font-bold text-zinc-400 uppercase tracking-wider mb-2">
+                                    <p className="mb-2 px-2 text-xs font-medium text-zinc-500">
                                         Main Navigation
                                     </p>
                                 )}
-                                <nav className="space-y-1">
+                                <nav aria-label="Primary navigation" className="space-y-1">
                                     {mainNavItems.map((item) => {
                                         const Icon = item.icon;
                                         const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`) || (item.href === "/private/tradeAI" && pathname.startsWith("/private/reports-history"));
@@ -174,29 +158,31 @@ export default function PrivateLayoutClient({
                                                 title={isCollapsed ? item.label : undefined}
                                                 aria-label={item.label}
                                                 aria-current={isActive ? "page" : undefined}
-                                                className={`w-full flex items-center ${isCollapsed ? "justify-center px-0 py-2.5" : "justify-between px-3 py-2"} rounded-lg text-xs font-medium transition-all ${
+                                                className={`flex w-full items-center ${isCollapsed ? "justify-center px-0 py-2.5" : "justify-between px-3 py-2"} rounded-lg text-xs font-medium transition-colors ${
                                                     isActive
-                                                        ? "bg-white text-zinc-900 font-semibold border border-zinc-200/80 shadow-xs"
-                                                        : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/40"
+                                                        ? "border border-zinc-200 bg-white font-semibold text-zinc-900"
+                                                        : "text-zinc-600 hover:bg-zinc-200/40 hover:text-zinc-900"
                                                 }`}
                                             >
                                                 <div className="flex items-center gap-2.5">
-                                                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-zinc-900" : "text-zinc-500"}`} />
+                                                    <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-zinc-900" : "text-zinc-500"}`} aria-hidden="true" />
                                                     {!isCollapsed && <span>{item.label}</span>}
                                                 </div>
-                                                {!isCollapsed && isActive && <div className="w-1.5 h-1.5 rounded-full bg-zinc-900" />}
+                                                {!isCollapsed && isActive && <div className="h-1.5 w-1.5 rounded-full bg-zinc-900" aria-hidden="true" />}
                                             </Link>
                                         );
                                     })}
                                     
                                     {/* Data Import & Backup Restore Button */}
                                     <button
+                                        type="button"
                                         onClick={() => setIsImportModalOpen(true)}
                                         title={isCollapsed ? "Import & Backup" : undefined}
-                                        className={`w-full flex items-center ${isCollapsed ? "justify-center px-0 py-2.5" : "justify-between px-3 py-2"} rounded-lg text-xs font-medium text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/50 transition-all cursor-pointer`}
+                                        aria-label="Import & Backup"
+                                        className={`flex w-full cursor-pointer items-center ${isCollapsed ? "justify-center px-0 py-2.5" : "justify-between px-3 py-2"} rounded-lg text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-200/50 hover:text-zinc-900`}
                                     >
                                         <div className="flex items-center gap-2.5">
-                                            <Upload className="w-4 h-4 text-zinc-500 shrink-0" />
+                                            <Upload className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
                                             {!isCollapsed && <span>Import & Backup</span>}
                                         </div>
                                     </button>
@@ -205,11 +191,11 @@ export default function PrivateLayoutClient({
 
                             <div>
                                 {!isCollapsed && (
-                                    <p className="px-2 text-[10px] font-mono font-bold text-zinc-400 uppercase tracking-wider mb-2">
+                                    <p className="mb-2 px-2 text-xs font-medium text-zinc-500">
                                         Ecosystem
                                     </p>
                                 )}
-                                <nav className="space-y-1">
+                                <nav aria-label="External resources" className="space-y-1">
                                     {ecosystemItems.map((item) => {
                                         const Icon = item.icon;
                                         return (
@@ -219,10 +205,11 @@ export default function PrivateLayoutClient({
                                                 target="_blank"
                                                 rel="noreferrer"
                                                 title={isCollapsed ? item.label : undefined}
-                                                className={`w-full flex items-center ${isCollapsed ? "justify-center px-0 py-2.5" : "justify-between px-3 py-2"} rounded-lg text-xs font-medium text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/40 transition-all`}
+                                                aria-label={item.label}
+                                                className={`flex w-full items-center ${isCollapsed ? "justify-center px-0 py-2.5" : "justify-between px-3 py-2"} rounded-lg text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-200/40 hover:text-zinc-900`}
                                             >
                                                 <div className="flex items-center gap-2.5">
-                                                    <Icon className="w-4 h-4 text-zinc-500 shrink-0" />
+                                                    <Icon className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
                                                     {!isCollapsed && <span>{item.label}</span>}
                                                 </div>
                                             </a>
@@ -233,17 +220,17 @@ export default function PrivateLayoutClient({
                         </div>
                     </div>
 
-                    {/* Sidebar Footer: Engine Badge */}
-                    <div className="shrink-0 pt-3 border-t border-zinc-200/80">
+                    {/* Sidebar Footer */}
+                    <div className="shrink-0 border-t border-zinc-200 pt-3">
                         {!isCollapsed ? (
-                            <div className="flex items-center justify-between px-2 text-[11px] font-mono text-zinc-500">
-                                <span className="flex items-center gap-1.5 text-zinc-700 font-medium">
-                                    <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block" /> Local workspace
+                            <div className="flex items-center justify-between px-2 text-xs text-zinc-600">
+                                <span className="flex items-center gap-1.5 font-medium text-zinc-700">
+                                    <span className="inline-block h-2 w-2 rounded-full bg-emerald-700" aria-hidden="true" /> Local workspace
                                 </span>
                             </div>
                         ) : (
-                            <div className="flex justify-center py-1" title="SQLite Active: local.db">
-                                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                            <div className="flex justify-center py-1" title="Local workspace" aria-label="Local workspace">
+                                <span className="h-2 w-2 rounded-full bg-emerald-700" aria-hidden="true" />
                             </div>
                         )}
                     </div>

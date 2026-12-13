@@ -84,6 +84,7 @@ export async function getReports(): Promise<ReportsResult | null> {
             const warningCount = checklist.filter((item) => item.status === "warning").length;
             const safeCount = checklist.filter((item) => item.status === "safe").length;
 
+            const hasPositionSnapshot = data?.portfolioSummary != null || Array.isArray(data?.openPositions);
             const openPositions = data?.openPositions || [];
             const symbols = Array.from(new Set(openPositions.map((p: OpenPositionPayload) => p.symbolName).filter(Boolean))) as string[];
 
@@ -108,8 +109,9 @@ export async function getReports(): Promise<ReportsResult | null> {
                 numberOfMessages:
                     [...(data?.instruments ?? []), ...(data?.moneyManagement ?? []), ...(data?.timeManagement ?? [])]
                         .reduce((count, message) => count + message.content.length, 0),
-                openPositionsCount: data?.portfolioSummary?.totalOpenPositions ?? openPositions.length,
-                totalExposure: data?.portfolioSummary?.totalPositionValue ?? 0,
+                hasPositionSnapshot,
+                openPositionsCount: hasPositionSnapshot ? (data?.portfolioSummary?.totalOpenPositions ?? openPositions.length) : null,
+                totalExposure: data?.portfolioSummary?.totalPositionValue ?? null,
                 totalUnrealizedPnL: data?.portfolioSummary?.totalUnrealizedPnL ?? null,
                 riskAssessed: checklist.length > 0,
                 dangerCount,

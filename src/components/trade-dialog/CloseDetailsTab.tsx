@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { format } from "date-fns";
+import dayjs from "dayjs";
 import { CalendarIcon, AlertCircle } from "lucide-react";
 import { Controller, UseFormReturn } from "react-hook-form";
 import { z } from "zod";
@@ -26,6 +27,9 @@ interface CloseDetailsTabProps {
     onFieldNamesChange?: () => void;
     closeEvents?: CloseEvent[];
     isLedgerEdit?: boolean;
+    isClosingOpenTrade?: boolean;
+    remainingQuantity?: number;
+    avgEntryPrice?: number;
 }
 
 export const CloseDetailsTab = ({
@@ -37,48 +41,86 @@ export const CloseDetailsTab = ({
     onFieldNamesChange,
     closeEvents = [],
     isLedgerEdit = false,
+    isClosingOpenTrade = false,
+    remainingQuantity,
+    avgEntryPrice,
 }: CloseDetailsTabProps) => {
     const { register, control, formState: { errors }, setValue, watch } = form;
-    
-    // Auto-calculate result from entry/exit prices
-    const { setUserModifiedResult } = useAutoCalcResult(form, !isLedgerEdit);
-    
+    const [closeDatePopoverOpen, setCloseDatePopoverOpen] = useState(false);
+    const [manualResultActive, setManualResultActive] = useState(
+        Boolean(isLedgerEdit || (closeDate && watch("result")))
+    );
+
+    // Auto-calculate result from entry/exit prices (disabled for ledger edits)
+    const { setUserModifiedResult, resetUserModified } = useAutoCalcResult(
+        form,
+        !isLedgerEdit,
+        Boolean(isLedgerEdit || (closeDate && watch("result")))
+    );
+
     // Watch values for UI display and validation
     const quantityValue = watch("quantity");
     const quantitySoldValue = watch("quantitySold");
+    const closeDateValue = watch("closeDate");
+    const sellPriceValue = watch("sellPrice");
+    const positionTypeValue = watch("positionType");
+    const formEntryPriceValue = watch("entryPrice");
 
-    // Calculate remaining quantity
-    const remainingQty = Number(quantityValue) || 0;
+    // Calculate remaining quantity (use live remaining quantity when closing an active trade)
+    const remainingQty = isClosingOpenTrade && remainingQuantity !== undefined
+        ? remainingQuantity
+        : (Number(quantityValue) || 0);
     const hasPartialCloses = closeEvents.length > 0;
+    const hasCloseDate = Boolean(closeDateValue && closeDateValue.trim() !== "");
 
-    // Prefill quantitySold with remaining quantity if empty
+    // Only prefill quantitySold once a closeDate is selected
     useEffect(() => {
+        if (!hasCloseDate || isLedgerEdit) return;
         const currentQuantitySold = watch("quantitySold");
         if ((!currentQuantitySold || currentQuantitySold.trim() === "") && remainingQty > 0) {
             setValue("quantitySold", String(remainingQty), { shouldDirty: false, shouldValidate: true });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [remainingQty]);
-    
+    }, [hasCloseDate, remainingQty, isLedgerEdit]);
+
+    // When closing an adjusted open trade with VWAP different from initialEntryPrice, compute accurate preview P&L
+    useEffect(() => {
+        if (!isClosingOpenTrade || isLedgerEdit || manualResultActive) return;
+        const effectiveEntry = avgEntryPrice && avgEntryPrice > 0 ? avgEntryPrice : Number(formEntryPriceValue);
+        const exitNum = Number(sellPriceValue);
+        const soldNum = Number(quantitySoldValue) || remainingQty;
+        if (Number.isFinite(effectiveEntry) && effectiveEntry > 0 && Number.isFinite(exitNum) && exitNum > 0 && soldNum > 0) {
+            const mult = positionTypeValue === "sell" ? -1 : 1;
+            const calc = ((exitNum - effectiveEntry) * soldNum * mult).toFixed(2);
+            setValue("result", calc, { shouldDirty: true, shouldValidate: true });
+        }
+    }, [isClosingOpenTrade, isLedgerEdit, manualResultActive, avgEntryPrice, formEntryPriceValue, sellPriceValue, quantitySoldValue, remainingQty, positionTypeValue, setValue]);
+
     // Validate quantitySold doesn't exceed remaining quantity
     const quantitySoldNum = Number(quantitySoldValue) || 0;
-    const isPartialClose = quantitySoldNum > 0 && quantitySoldNum < remainingQty;
-    const exceedsQuantity = quantitySoldNum > remainingQty && remainingQty > 0;
+    const isPartialClose = !isLedgerEdit && quantitySoldNum > 0 && quantitySoldNum < remainingQty;
+    const exceedsQuantity = !isLedgerEdit && quantitySoldNum > remainingQty && remainingQty > 0;
 
     return (
         <div className="flex flex-col gap-4">
             {/* Warning message about required fields */}
-            <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800">
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+            <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900">
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
                 <div className="text-xs">
-                    <p className="font-medium">To close this trade, you need both:</p>
-                    <ul className="mt-1 space-y-0.5 list-disc list-inside text-amber-700">
+                    <p className="font-medium">
+                        {isClosingOpenTrade
+                            ? "To close this active position, provide:"
+                            : "To record a closed trade, provide:"}
+                    </p>
+                    <ul className="mt-1 space-y-0.5 list-disc list-inside text-amber-800">
                         <li>Close Date</li>
-                        <li>Result (Profit/Loss)</li>
+                        {isClosingOpenTrade && <li>Exit Price (used to compute realized P&amp;L)</li>}
+                        {!isClosingOpenTrade && <li>Result (Profit/Loss)</li>}
                     </ul>
-                    {hasPartialCloses && (
-                        <p className="mt-2 text-amber-600">
-                            This trade has partial closes. Remaining: <span className="font-medium">{remainingQty}</span> units
+                    {hasPartialCloses && !isLedgerEdit && (
+                        <p className="mt-2 text-amber-800">
+                            Remaining position size: <span className="font-mono font-semibold">{remainingQty}</span> units
+                            {avgEntryPrice && avgEntryPrice > 0 ? ` @ $${avgEntryPrice.toLocaleString("en-US", { maximumFractionDigits: 4 })} VWAP` : ""}
                         </p>
                     )}
                 </div>
@@ -103,12 +145,14 @@ export const CloseDetailsTab = ({
                             name="closeDate"
                             control={control}
                             render={({ field }) => (
-                                <Popover modal={true}>
+                                <Popover modal={true} open={closeDatePopoverOpen} onOpenChange={setCloseDatePopoverOpen}>
                                     <PopoverTrigger asChild>
                                         <Button
+                                            id="close-date"
+                                            type="button"
                                             variant={"outline"}
                                             className="justify-start text-left font-normal text-sm">
-                                            <CalendarIcon className="h-4 w-4" />
+                                            <CalendarIcon className="h-4 w-4" aria-hidden="true" />
                                             {closeDate ? (
                                                 format(closeDate, "dd MMM yyyy")
                                             ) : (
@@ -122,23 +166,38 @@ export const CloseDetailsTab = ({
                                             selected={closeDate}
                                             onSelect={(date) => {
                                                 setCloseDate(date);
-                                                field.onChange(date?.toISOString());
-                                                // If user picks a date but no closeTime set, default to 12:30
-                                                const currentCloseTime = form.getValues("closeTime");
-                                                if (!currentCloseTime || currentCloseTime.trim() === "") {
-                                                    form.setValue("closeTime", "12:30");
+                                                field.onChange(date ? dayjs(date).format("YYYY-MM-DD") : "");
+                                                if (date) {
+                                                    const currentCloseTime = form.getValues("closeTime");
+                                                    if (!currentCloseTime || currentCloseTime.trim() === "") {
+                                                        form.setValue("closeTime", dayjs().format("HH:mm"));
+                                                    }
+                                                    setCloseDatePopoverOpen(false);
                                                 }
                                             }}
                                             disabled={
-                                                openDate &&
-                                                ((date) =>
-                                                    date < new Date(openDate.toISOString()))
+                                                openDate
+                                                    ? (date) => dayjs(date).startOf("day").isBefore(dayjs(openDate).startOf("day"))
+                                                    : undefined
                                             }
                                         />
                                     </PopoverContent>
                                 </Popover>
                             )}
                         />
+                        {closeDate && !isLedgerEdit && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCloseDate(undefined);
+                                    setValue("closeDate", "", { shouldDirty: true });
+                                    setValue("quantitySold", "", { shouldDirty: true });
+                                }}
+                                className="self-start text-xs text-zinc-500 hover:text-zinc-800 underline mt-1"
+                            >
+                                Clear close date
+                            </button>
+                        )}
                     </div>
                     <div className="flex flex-col flex-1 gap-1">
                         <div className="flex items-center justify-between">
@@ -220,7 +279,7 @@ export const CloseDetailsTab = ({
                     </div>
                 </div>
 
-                {/* Result - using Controller to properly handle value updates */}
+                    {/* Result - using Controller to properly handle value updates */}
                 <div>
                     <div className="flex items-center justify-between mb-1">
                         <Label htmlFor="result" className="text-sm text-zinc-600">
@@ -230,8 +289,23 @@ export const CloseDetailsTab = ({
                             <span className="text-xs text-red-500">
                                 {errors.result.message}
                             </span>
+                        ) : isClosingOpenTrade ? (
+                            <span className="text-xs text-zinc-500">
+                                Computed from Exit Price vs VWAP
+                            </span>
+                        ) : manualResultActive && !isLedgerEdit ? (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setManualResultActive(false);
+                                    resetUserModified();
+                                }}
+                                className="text-xs text-zinc-600 hover:text-zinc-900 underline"
+                            >
+                                Manual (Auto-fill)
+                            </button>
                         ) : (
-                            <span className="text-xs text-zinc-400">
+                            <span className="text-xs text-zinc-500">
                                 Auto-calculated
                             </span>
                         )}
@@ -243,14 +317,17 @@ export const CloseDetailsTab = ({
                             <Input
                                 type="number"
                                 id="result"
-                                readOnly={isLedgerEdit}
+                                readOnly={isLedgerEdit || isClosingOpenTrade}
                                 step="any"
-                                className="w-full text-sm"
+                                className={`w-full text-sm font-mono tabular-nums ${(isLedgerEdit || isClosingOpenTrade) ? "bg-zinc-50 text-zinc-600" : ""}`}
                                 value={field.value || ""}
-                                onChange={field.onChange}
+                                onChange={(e) => {
+                                    setManualResultActive(true);
+                                    setUserModifiedResult();
+                                    field.onChange(e);
+                                }}
                                 onBlur={field.onBlur}
                                 placeholder="+100 or -50"
-                                onFocus={() => setUserModifiedResult()}
                             />
                         )}
                     />

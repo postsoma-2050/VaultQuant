@@ -13,9 +13,9 @@ import {
 import { Checkbox } from "../ui/checkbox";
 
 const priorityColors = {
-    high: "bg-sellWithOpacity text-sell",
-    medium: "bg-yellow-400 text-yellow-600 bg-opacity-50",
-    low: "bg-buyWithOpacity text-buy",
+    high: "bg-rose-50 text-rose-700 border border-rose-200",
+    medium: "bg-amber-50 text-amber-800 border border-amber-200",
+    low: "bg-emerald-50 text-emerald-700 border border-emerald-200",
 };
 
 interface StrategyRulesProps {
@@ -34,17 +34,17 @@ export const StrategyRules = ({
     onCloseRuleToggle,
 }: StrategyRulesProps) => {
     return (
-        <div className="mb-6 space-y-4 py-8">
+        <div className="space-y-4">
             {/* Open Position Rules */}
             {strategy.openPositionRules.length > 0 && (
                 <div className="space-y-2">
-                    <h3 className="font-semibold text-sm">
+                    <h3 className="font-semibold text-sm text-zinc-800">
                         Open Position Rules
                     </h3>
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead></TableHead>
+                                <TableHead className="w-10">Done</TableHead>
                                 <TableHead>Name</TableHead>
                                 <TableHead>Priority</TableHead>
                             </TableRow>
@@ -54,19 +54,20 @@ export const StrategyRules = ({
                                 <TableRow key={rule.id}>
                                     <TableCell className="w-[5%]">
                                         <Checkbox
+                                            aria-label={`Open rule: ${rule.rule}`}
                                             checked={checkedOpenRules.includes(rule.id)}
                                             onCheckedChange={() => onOpenRuleToggle(rule.id, rule)}
                                         />
                                     </TableCell>
-                                    <TableCell className="w-[70%]">
+                                    <TableCell className="w-[70%] text-sm text-zinc-700">
                                         {rule.rule}
                                     </TableCell>
                                     <TableCell className="w-[25%]">
-                                        <div
+                                        <span
                                             className={`${priorityColors[rule.priority]
-                                                } px-3 p-1 rounded-lg w-fit flex-center`}>
-                                            &bull; {rule.priority}
-                                        </div>
+                                                } inline-flex items-center px-2 py-0.5 rounded text-xs font-medium capitalize`}>
+                                            {rule.priority}
+                                        </span>
                                     </TableCell>
                                 </TableRow>
                             ))}
@@ -78,13 +79,13 @@ export const StrategyRules = ({
             {/* Close Position Rules */}
             {strategy.closePositionRules.length > 0 && (
                 <div className="space-y-2">
-                    <h3 className="font-semibold text-sm">
+                    <h3 className="font-semibold text-sm text-zinc-800">
                         Close Position Rules
                     </h3>
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead></TableHead>
+                                <TableHead className="w-10">Done</TableHead>
                                 <TableHead>Name</TableHead>
                                 <TableHead>Priority</TableHead>
                             </TableRow>
@@ -94,19 +95,20 @@ export const StrategyRules = ({
                                 <TableRow key={rule.id}>
                                     <TableCell className="w-[5%]">
                                         <Checkbox
+                                            aria-label={`Close rule: ${rule.rule}`}
                                             checked={checkedCloseRules.includes(rule.id)}
                                             onCheckedChange={() => onCloseRuleToggle(rule.id, rule)}
                                         />
                                     </TableCell>
-                                    <TableCell className="w-[70%]">
+                                    <TableCell className="w-[70%] text-sm text-zinc-700">
                                         {rule.rule}
                                     </TableCell>
                                     <TableCell className="w-[25%]">
-                                        <div
+                                        <span
                                             className={`${priorityColors[rule.priority]
-                                                } px-3 p-1 rounded-lg w-fit flex-center`}>
-                                            &bull; {rule.priority}
-                                        </div>
+                                                } inline-flex items-center px-2 py-0.5 rounded text-xs font-medium capitalize`}>
+                                            {rule.priority}
+                                        </span>
                                     </TableCell>
                                 </TableRow>
                             ))}

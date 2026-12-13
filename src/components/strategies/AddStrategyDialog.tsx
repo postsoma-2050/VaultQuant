@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     DialogTitle,
     DialogHeader,
@@ -57,23 +57,40 @@ export default function AddStrategyDialog({
     const [closePositionRules, setClosePositionRules] = useState<Rule[]>([]);
     const [strategyName, setStrategyName] = useState("");
     const [description, setDescription] = useState("");
+    const [newlyAddedRuleId, setNewlyAddedRuleId] = useState<string | null>(null);
+    const [formError, setFormError] = useState<string | null>(null);
 
     const [submittingNewStrategy, setSubmittingNewStrategy] = useState(false);
+    const submittingRef = useRef(false);
 
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
+    const isEditingMode = Boolean(idEditing);
     const user = { id: "local-user" };
 
     const dispatch = useAppDispatch();
 
-    useEffect(() => {
-        if (strategyNameEditing && openPositionRulesEditing && closePositionRulesEditing) {
-            setStrategyName(strategyNameEditing);
+    const resetToInitial = useCallback(() => {
+        setFormError(null);
+        setNewlyAddedRuleId(null);
+        if (idEditing) {
+            setStrategyName(strategyNameEditing || "");
             setDescription(descriptionEditing || "");
-            setOpenPositionRules(openPositionRulesEditing);
-            setClosePositionRules(closePositionRulesEditing);
+            setOpenPositionRules(openPositionRulesEditing ? [...openPositionRulesEditing] : []);
+            setClosePositionRules(closePositionRulesEditing ? [...closePositionRulesEditing] : []);
+        } else {
+            setStrategyName("");
+            setDescription("");
+            setOpenPositionRules([]);
+            setClosePositionRules([]);
         }
-    }, [strategyNameEditing, descriptionEditing, openPositionRulesEditing, closePositionRulesEditing]);
+    }, [idEditing, strategyNameEditing, descriptionEditing, openPositionRulesEditing, closePositionRulesEditing]);
+
+    useEffect(() => {
+        if (isDialogOpen) {
+            resetToInitial();
+        }
+    }, [isDialogOpen, resetToInitial]);
 
     const handleCreateNewRule = ({ type }: { type: "open" | "close" }) => {
         const randomId = uuidv4();
@@ -84,6 +101,7 @@ export default function AddStrategyDialog({
             rule: "New Rule",
         };
 
+        setNewlyAddedRuleId(randomId);
         if (type === "open") {
             setOpenPositionRules((prev) => [...prev, newRule]);
         } else {
@@ -163,86 +181,48 @@ export default function AddStrategyDialog({
         }
     };
 
-    const createStrategy = async (e: React.MouseEvent) => {
-        e?.preventDefault();
-        e?.stopPropagation();
+    const handleSubmitForm = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (submittingRef.current) return;
 
-        const newId = uuidv4();
-        if (strategyName.length === 0) {
+        const trimmedName = strategyName.trim();
+        const trimmedDesc = description.trim();
+        setFormError(null);
+
+        if (!trimmedName) {
+            setFormError("Strategy name is required.");
             toast.error("Strategy name is required");
-        } else if (
-            closePositionRules.length === 0 &&
-            openPositionRules.length === 0
-        ) {
+            return;
+        }
+        if (closePositionRules.length === 0 && openPositionRules.length === 0) {
+            setFormError("Please add at least one entry or exit rule.");
             toast.error("You must provide at least 1 rule");
-        } else {
-            setSubmittingNewStrategy(true);
-            try {
-                const result = await saveStrategy({
-                    openPositionRules,
-                    closePositionRules,
-                    userId: user?.id ?? "",
-                    id: newId,
-                    strategyName,
-                    description,
-                });
+            return;
+        }
 
-                if (result?.success) {
-                    dispatch(
-                        addStrategyToTheState({
-                            openPositionRules,
-                            closePositionRules,
-                            id: newId,
-                            strategyName,
-                            description,
-                        })
-                    );
-
-                    toast.success("New strategy has been saved successfully!");
-                    setIsDialogOpen(false);
-                    setStrategyName("");
-                    setDescription("");
-                    setOpenPositionRules([]);
-                    setClosePositionRules([]);
-                } else {
-                    toast.error(result?.error || "Failed to save strategy");
-                }
-            } catch (error) {
-                if (error instanceof Error) {
-                    toast.error(error.message);
-                    console.log(error.message);
-                } else {
-                    console.log(error);
-                    toast.error("Unexpected error occured. Try again later");
-                }
-            } finally {
-                setSubmittingNewStrategy(false);
+        if (isEditingMode) {
+            const noChanges =
+                trimmedName === (strategyNameEditing || "").trim() &&
+                trimmedDesc === (descriptionEditing || "").trim() &&
+                JSON.stringify(openPositionRules) === JSON.stringify(openPositionRulesEditing || []) &&
+                JSON.stringify(closePositionRules) === JSON.stringify(closePositionRulesEditing || []);
+            if (noChanges) {
+                setFormError("No changes were made.");
+                toast.error("No changes made");
+                return;
             }
         }
-    };
 
-    const handleEditStrategy = async (e: React.MouseEvent) => {
-        e?.preventDefault();
-        e?.stopPropagation();
-
-        if (strategyName.length === 0) {
-            toast.error("Strategy name is required");
-        } else if (
-            closePositionRules.length === 0 &&
-            openPositionRules.length === 0
-        ) {
-            toast.error("You must provide at least 1 rule");
-        } else if (strategyName === strategyNameEditing && description === (descriptionEditing || "") && openPositionRules === openPositionRulesEditing && closePositionRules === closePositionRulesEditing) {
-            toast.error("No changes made");
-        } else {
-            setSubmittingNewStrategy(true);
-            try {
+        submittingRef.current = true;
+        setSubmittingNewStrategy(true);
+        try {
+            if (isEditingMode) {
                 const result = await editStrategy({
                     openPositionRules,
                     closePositionRules,
                     userId: user?.id ?? "",
-                    strategyName,
-                    description,
+                    strategyName: trimmedName,
+                    description: trimmedDesc,
                     id: idEditing ?? "",
                 });
 
@@ -252,37 +232,72 @@ export default function AddStrategyDialog({
                             openPositionRules,
                             closePositionRules,
                             id: idEditing ?? "",
-                            strategyName,
-                            description,
+                            strategyName: trimmedName,
+                            description: trimmedDesc,
                         })
                     );
                     toast.success("Strategy edited successfully!");
                     setIsDialogOpen(false);
                 } else {
-                    toast.error(result?.error || "Failed to edit strategy");
+                    const errMsg = result?.error || "Failed to edit strategy";
+                    setFormError(errMsg);
+                    toast.error(errMsg);
                 }
-            } catch (error) {
-                if (error instanceof Error) {
-                    toast.error(error.message);
-                    console.log(error.message);
+            } else {
+                const newId = uuidv4();
+                const result = await saveStrategy({
+                    openPositionRules,
+                    closePositionRules,
+                    userId: user?.id ?? "",
+                    id: newId,
+                    strategyName: trimmedName,
+                    description: trimmedDesc,
+                });
+
+                if (result?.success) {
+                    dispatch(
+                        addStrategyToTheState({
+                            openPositionRules,
+                            closePositionRules,
+                            id: newId,
+                            strategyName: trimmedName,
+                            description: trimmedDesc,
+                        })
+                    );
+
+                    toast.success("New strategy has been saved successfully!");
+                    setIsDialogOpen(false);
+                    resetToInitial();
                 } else {
-                    console.log(error);
-                    toast.error("Unexpected error occured. Try again later");
+                    const errMsg = result?.error || "Failed to save strategy";
+                    setFormError(errMsg);
+                    toast.error(errMsg);
                 }
-            } finally {
-                setSubmittingNewStrategy(false);
             }
+        } catch (error) {
+            const msg = error instanceof Error ? error.message : "Unexpected error occurred. Try again later";
+            setFormError(msg);
+            toast.error(msg);
+        } finally {
+            submittingRef.current = false;
+            setSubmittingNewStrategy(false);
         }
-    }
+    };
 
 
     return (
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <Dialog
+            open={isDialogOpen}
+            onOpenChange={(open) => {
+                if (!open && submittingRef.current) return;
+                setIsDialogOpen(open);
+            }}
+        >
             <DialogTrigger asChild>
-                {strategyNameEditing ? (
+                {isEditingMode ? (
                     <button
                         type="button"
-                        aria-label={`Edit ${strategyNameEditing}`}
+                        aria-label={`Edit ${strategyNameEditing || "strategy"}`}
                         className="p-2 rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
                     >
                         <Pencil size={16} aria-hidden="true" />
@@ -292,16 +307,26 @@ export default function AddStrategyDialog({
                         type="button"
                         className="flex gap-2 items-center text-sm font-medium border border-zinc-200 hover:bg-zinc-50 hover:border-zinc-300 transition-colors px-3 py-2 rounded-md bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
                     >
-                        <Plus size={16} />
+                        <Plus size={16} aria-hidden="true" />
                         New Strategy
                     </button>
                 )}
             </DialogTrigger>
-            <DialogContent className="sm:max-w-[640px] p-0 gap-0 overflow-hidden">
-                <div className="p-5 pb-4 border-b border-zinc-200">
+            <DialogContent
+                aria-busy={submittingNewStrategy}
+                onEscapeKeyDown={(e) => {
+                    if (submittingRef.current) e.preventDefault();
+                }}
+                onPointerDownOutside={(e) => {
+                    if (submittingRef.current) e.preventDefault();
+                }}
+                className="sm:max-w-[640px] flex flex-col max-h-[calc(100dvh-32px)] overflow-hidden p-0 gap-0"
+            >
+                <form onSubmit={handleSubmitForm} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+                <div className="shrink-0 p-5 pb-4 pr-12 border-b border-zinc-200">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-semibold text-zinc-900">
-                            {strategyNameEditing ? "Edit Strategy" : "Create New Strategy"}
+                            {isEditingMode ? "Edit Strategy" : "Create New Strategy"}
                         </DialogTitle>
                         <DialogDescription className="text-zinc-500 mt-1.5">
                             Define entry and exit conditions for this strategy.
@@ -309,7 +334,12 @@ export default function AddStrategyDialog({
                     </DialogHeader>
                 </div>
 
-                <div className="min-h-0 overflow-y-auto p-5 space-y-5">
+                <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
+                    {formError && (
+                        <div role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                            {formError}
+                        </div>
+                    )}
                     <div className="space-y-2">
                         <Label htmlFor="strategyName" className="text-sm font-medium text-zinc-700">
                             Strategy Name
@@ -319,14 +349,17 @@ export default function AddStrategyDialog({
                             type="text"
                             placeholder="E.g., &quot;MACD cross above signal line on 4h chart&quot;"
                             value={strategyName}
-                            onChange={(e) => setStrategyName(e.target.value)}
+                            onChange={(e) => {
+                                setStrategyName(e.target.value);
+                                if (formError) setFormError(null);
+                            }}
                             className="h-10"
                         />
                     </div>
 
                     <div className="space-y-2">
                         <Label htmlFor="description" className="text-sm font-medium text-zinc-700">
-                            Description <span className="text-neutral-400 font-normal">(Optional)</span>
+                            Description <span className="text-zinc-500 font-normal">(Optional)</span>
                         </Label>
                         <textarea
                             id="description"
@@ -343,13 +376,13 @@ export default function AddStrategyDialog({
                                 value="open"
                                 className="data-[state=active]:bg-white data-[state=active]:shadow-xs rounded-md transition-colors"
                             >
-                                Open Rules
+                                Open Rules ({openPositionRules.length})
                             </TabsTrigger>
                             <TabsTrigger 
                                 value="close"
                                 className="data-[state=active]:bg-white data-[state=active]:shadow-xs rounded-md transition-colors"
                             >
-                                Close Rules
+                                Close Rules ({closePositionRules.length})
                             </TabsTrigger>
                         </TabsList>
 
@@ -363,7 +396,7 @@ export default function AddStrategyDialog({
                                     type="button"
                                     className="flex items-center gap-1.5 text-sm font-medium text-zinc-700 hover:text-zinc-900 transition-colors px-2.5 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-50"
                                 >
-                                    <Plus size={14} />
+                                    <Plus size={14} aria-hidden="true" />
                                     Add Rule
                                 </button>
                             </div>
@@ -374,7 +407,7 @@ export default function AddStrategyDialog({
                                         <TableRow className="hover:bg-zinc-50 border-b-zinc-200">
                                             <TableHead className="w-[55%] font-medium text-zinc-600 h-10">Rule</TableHead>
                                             <TableHead className="w-[30%] font-medium text-zinc-600 h-10">Priority</TableHead>
-                                            <TableHead className="w-[15%] h-10"></TableHead>
+                                            <TableHead className="w-[15%] h-10"><span className="sr-only">Actions</span></TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
@@ -389,19 +422,21 @@ export default function AddStrategyDialog({
                                                 <NewRuleForDialog
                                                     key={rule.id}
                                                     rule={rule}
+                                                    autoEdit={rule.id === newlyAddedRuleId}
                                                     handleChangePriority={() =>
                                                         handleChangePriority({
                                                             id: rule.id,
                                                             type: "open",
                                                         })
                                                     }
-                                                    handleChangeRuleName={(newName: string) =>
+                                                    handleChangeRuleName={(newName: string) => {
                                                         handleChangeRuleName({
                                                             id: rule.id,
                                                             type: "open",
                                                             newName,
-                                                        })
-                                                    }
+                                                        });
+                                                        if (newlyAddedRuleId === rule.id) setNewlyAddedRuleId(null);
+                                                    }}
                                                     handleDeleteRule={() =>
                                                         handleDeleteRule({
                                                             id: rule.id,
@@ -426,7 +461,7 @@ export default function AddStrategyDialog({
                                     type="button"
                                     className="flex items-center gap-1.5 text-sm font-medium text-zinc-700 hover:text-zinc-900 transition-colors px-2.5 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-50"
                                 >
-                                    <Plus size={14} />
+                                    <Plus size={14} aria-hidden="true" />
                                     Add Rule
                                 </button>
                             </div>
@@ -437,7 +472,7 @@ export default function AddStrategyDialog({
                                         <TableRow className="hover:bg-zinc-50 border-b-zinc-200">
                                             <TableHead className="w-[55%] font-medium text-zinc-600 h-10">Rule</TableHead>
                                             <TableHead className="w-[30%] font-medium text-zinc-600 h-10">Priority</TableHead>
-                                            <TableHead className="w-[15%] h-10"></TableHead>
+                                            <TableHead className="w-[15%] h-10"><span className="sr-only">Actions</span></TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
@@ -452,19 +487,21 @@ export default function AddStrategyDialog({
                                                 <NewRuleForDialog
                                                     key={rule.id}
                                                     rule={rule}
+                                                    autoEdit={rule.id === newlyAddedRuleId}
                                                     handleChangePriority={() =>
                                                         handleChangePriority({
                                                             id: rule.id,
                                                             type: "close",
                                                         })
                                                     }
-                                                    handleChangeRuleName={(newName: string) =>
+                                                    handleChangeRuleName={(newName: string) => {
                                                         handleChangeRuleName({
                                                             id: rule.id,
                                                             type: "close",
                                                             newName,
-                                                        })
-                                                    }
+                                                        });
+                                                        if (newlyAddedRuleId === rule.id) setNewlyAddedRuleId(null);
+                                                    }}
                                                     handleDeleteRule={() =>
                                                         handleDeleteRule({
                                                             id: rule.id,
@@ -481,9 +518,9 @@ export default function AddStrategyDialog({
                     </Tabs>
                 </div>
 
-                <div className="p-5 py-3 border-t border-zinc-200 bg-zinc-50 flex justify-end gap-2">
+                <div className="shrink-0 p-5 py-3 border-t border-zinc-200 bg-zinc-50 flex justify-end gap-2">
                     <DialogClose asChild>
-                        <CustomButton isBlack={false} className="h-10 px-6">
+                        <CustomButton isBlack={false} type="button" disabled={submittingNewStrategy} className="h-10 px-6">
                             Cancel
                         </CustomButton>
                     </DialogClose>
@@ -491,12 +528,16 @@ export default function AddStrategyDialog({
                         isBlack
                         type="submit"
                         disabled={submittingNewStrategy}
-                        onClick={strategyNameEditing ? handleEditStrategy : createStrategy}
                         className="h-10 px-6"
                     >
-                        {strategyNameEditing ? "Save Changes" : "Create Strategy"}
+                        {submittingNewStrategy
+                            ? "Saving..."
+                            : isEditingMode
+                            ? "Save Changes"
+                            : "Create Strategy"}
                     </CustomButton>
                 </div>
+                </form>
             </DialogContent>
         </Dialog>
     );

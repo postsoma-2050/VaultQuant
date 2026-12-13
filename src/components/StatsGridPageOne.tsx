@@ -71,13 +71,14 @@ export function StatsGridPageOne({
             return { chartPoints: [], maxDrawdownVal: 0, maxDrawdownPct: 0 };
         }
 
-        let peak = 0;
+        // Include the capital immediately before the first realized event.
+        let peak = tradingData[0].capital - (tradingData[0].pnl ?? 0);
         let maxDD = 0;
         let maxDDPct = 0;
 
-        const points = tradingData.map((d, index) => {
+        const points = tradingData.map((d) => {
             const currentCap = d.capital;
-            if (index === 0 || currentCap > peak) {
+            if (currentCap > peak) {
                 peak = currentCap;
             }
 
@@ -115,8 +116,8 @@ export function StatsGridPageOne({
     );
 
     // Format hold times
-    const formatDuration = (hours: number) => {
-        if (!hours || hours <= 0) return "0h";
+    const formatDuration = (hours: number, totalEvents: number) => {
+        if (!totalEvents || totalEvents <= 0 || !hours || hours <= 0) return "—";
         if (hours >= 24) {
             return (hours / 24).toFixed(1) + "d";
         }
@@ -125,16 +126,24 @@ export function StatsGridPageOne({
 
     // Render horizontal progress bar for win rate
     const renderProgressBar = (title: string, winRate: number, total: number) => {
+        const isEmpty = total <= 0;
         return (
             <div className="flex flex-col gap-2">
                 <div className="flex justify-between items-baseline text-xs font-semibold">
-                    <span className="text-zinc-500 font-semibold">{title}</span>
-                    <span className="text-zinc-800 font-extrabold">{winRate}% <span className="text-[10px] text-zinc-400 font-normal">({total} trades)</span></span>
+                    <span className="text-zinc-600 font-semibold">{title}</span>
+                    <span className="text-zinc-900 font-bold font-mono tabular-nums">
+                        {isEmpty ? "—" : `${winRate}%`}{" "}
+                        <span className="text-xs text-zinc-500 font-normal font-sans">({total} exit events)</span>
+                    </span>
                 </div>
-                <div className="w-full flex h-2 rounded-full overflow-hidden bg-rose-500/10">
-                    <div className="bg-emerald-500 h-full rounded-l-full transition-all duration-500" style={{ width: `${winRate}%` }} />
-                    <div className="bg-rose-500 h-full rounded-r-full transition-all duration-500" style={{ width: `${100 - winRate}%` }} />
-                </div>
+                {isEmpty ? (
+                    <div className="w-full h-2 rounded-full bg-zinc-200" />
+                ) : (
+                    <div className="w-full flex h-2 rounded-full overflow-hidden bg-rose-500/10">
+                        <div className="bg-emerald-600 h-full transition-all duration-500" style={{ width: `${winRate}%` }} />
+                        <div className="bg-rose-600 h-full transition-all duration-500" style={{ width: `${100 - winRate}%` }} />
+                    </div>
+                )}
             </div>
         );
     };
@@ -167,27 +176,27 @@ export function StatsGridPageOne({
             const isPnlPositive = pnl >= 0;
 
             return (
-                <div className="bg-white border border-zinc-200 p-4 rounded-xl shadow-lg text-xs flex flex-col gap-2 font-sans min-w-[180px]">
-                    <p className="font-bold text-zinc-400">{data.formattedDate}</p>
+                <div className="bg-white border border-zinc-200 p-4 rounded-lg shadow-lg text-xs flex flex-col gap-2 font-sans min-w-[180px]">
+                    <p className="font-semibold text-zinc-500">{data.formattedDate}</p>
                     <div className="flex items-center justify-between">
-                        <span className="text-zinc-500 font-medium">Your Equity:</span>
-                        <span className="font-extrabold text-zinc-900">${Math.round(data.capital).toLocaleString()}</span>
+                        <span className="text-zinc-600 font-medium">Your Equity:</span>
+                        <span className="font-bold font-mono tabular-nums text-zinc-900">${Math.round(data.capital).toLocaleString()}</span>
                     </div>
                     {data.sp500 !== undefined && (
                         <div className="flex items-center justify-between">
-                            <span className="text-zinc-400 font-medium">S&P 500:</span>
-                            <span className="font-semibold text-zinc-500">${Math.round(data.sp500).toLocaleString()}</span>
+                            <span className="text-zinc-500 font-medium">10% Benchmark:</span>
+                            <span className="font-semibold font-mono tabular-nums text-zinc-600">${Math.round(data.sp500).toLocaleString()}</span>
                         </div>
                     )}
                     <div className="flex items-center justify-between border-t border-zinc-100 pt-2">
-                        <span className="text-zinc-500 font-medium">Trade P&L ({data.symbolName}):</span>
-                        <span className={`font-extrabold ${isPnlPositive ? "text-emerald-600" : "text-rose-600"}`}>
+                        <span className="text-zinc-600 font-medium">Exit event P&L ({data.symbolName}):</span>
+                        <span className={`font-bold font-mono tabular-nums ${isPnlPositive ? "text-emerald-700" : "text-rose-700"}`}>
                             {formatSignedCurrency(pnl)}
                         </span>
                     </div>
                     <div className="flex items-center justify-between">
-                        <span className="text-zinc-500 font-medium">Drawdown:</span>
-                        <span className="font-bold text-rose-500">
+                        <span className="text-zinc-600 font-medium">Drawdown:</span>
+                        <span className="font-bold font-mono tabular-nums text-rose-700">
                             {formatSignedCurrency(data.drawdown)} ({data.drawdownPct})
                         </span>
                     </div>
@@ -199,36 +208,36 @@ export function StatsGridPageOne({
 
     return (
         <div className="flex min-w-0 flex-col gap-6 w-full mt-4">
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs text-zinc-500">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs text-zinc-600">
                 <span>
-                    Scope <span className="font-medium text-zinc-800">{scopeLabel}</span>
+                    Scope <span className="font-medium text-zinc-900">{scopeLabel}</span>
                 </span>
                 <span>
                     Realized P&amp;L{" "}
-                    <span className={`font-mono font-semibold tabular-nums ${periodPnl >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                    <span className={`font-mono font-semibold tabular-nums ${periodPnl > 0 ? "text-emerald-700" : periodPnl < 0 ? "text-rose-700" : "text-zinc-700"}`}>
                         {formatSignedCurrency(periodPnl)}
                     </span>
                 </span>
                 <span>
-                    Closed trades <span className="font-mono font-semibold text-zinc-800 tabular-nums">{otherData.chartOne.allPositions}</span>
+                    Exit events <span className="font-mono font-semibold text-zinc-900 tabular-nums">{otherData.chartOne.allPositions}</span>
                 </span>
                 <span>
-                    Win rate <span className="font-mono font-semibold text-zinc-800 tabular-nums">{otherData.chartOne.succesfullPositions}%</span>
+                    Win rate <span className="font-mono font-semibold text-zinc-900 tabular-nums">{otherData.chartOne.allPositions > 0 ? `${otherData.chartOne.succesfullPositions}%` : "—"}</span>
                 </span>
             </div>
 
             {/* Top row: Equity chart + Win rate */}
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
                 {/* Equity Curve Panel */}
-                <div className="lg:col-span-3 min-w-0 bg-white rounded-xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-6 flex flex-col gap-4">
+                <div className="lg:col-span-3 min-w-0 bg-white rounded-lg border border-zinc-200 p-6 flex flex-col gap-4">
                     <div className="flex flex-col justify-between gap-4">
                         <div className="flex items-center gap-3">
                             <div>
-                                <h3 className="text-sm font-bold text-zinc-900">Equity Curve vs S&P 500</h3>
-                                <p className="text-xs text-zinc-500">Benchmark comparison · {scopeLabel}</p>
+                                <h2 className="text-sm font-semibold text-zinc-900">Equity Curve vs 10% Annual Benchmark</h2>
+                                <p className="text-xs text-zinc-500">10% annualized reference line · {scopeLabel}</p>
                             </div>
                             {maxDrawdownPct < 0 && (
-                                <span className="bg-rose-50 text-rose-600 border border-rose-100 px-2 py-0.5 rounded text-[11px] font-semibold">
+                                <span className="bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded text-xs font-mono font-semibold tabular-nums">
                                     Max DD: {maxDrawdownPct.toFixed(1)}%
                                 </span>
                             )}
@@ -238,12 +247,12 @@ export function StatsGridPageOne({
                     {/* Chart Frame */}
                     <div className="h-[clamp(260px,32vh,340px)] min-h-[260px] w-full min-w-0 mt-2">
                         {chartPoints.length === 0 ? (
-                            <div className="h-full w-full flex items-center justify-center border border-dashed border-zinc-200 rounded-lg text-zinc-400 text-xs">
-                                No trades recorded in this timeframe
+                            <div className="h-full w-full flex items-center justify-center border border-dashed border-zinc-200 rounded-lg text-zinc-500 text-xs">
+                                No exit events recorded in this timeframe
                             </div>
                         ) : (
                             <ResponsiveContainer width="100%" height="100%">
-                                <ComposedChart data={chartPoints} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                                <ComposedChart data={chartPoints} margin={{ top: 5, right: 8, left: 6, bottom: 0 }}>
                                     <defs>
                                         <linearGradient id="colorEquity" x1="0" y1="0" x2="0" y2="1">
                                             <stop offset="5%" stopColor="#E8472A" stopOpacity={0.1}/>
@@ -257,14 +266,15 @@ export function StatsGridPageOne({
                                     <CartesianGrid strokeDasharray="3 3" stroke="#F4F4F5" />
                                     <XAxis
                                         dataKey="formattedDate"
-                                        stroke="#A1A1AA"
-                                        fontSize={9}
+                                        stroke="#71717A"
+                                        fontSize={12}
                                         tickLine={false}
                                         axisLine={false}
                                     />
                                     <YAxis
-                                        stroke="#A1A1AA"
-                                        fontSize={9}
+                                        stroke="#71717A"
+                                        fontSize={12}
+                                        width={68}
                                         tickLine={false}
                                         axisLine={false}
                                         domain={['auto', 'auto']}
@@ -310,105 +320,105 @@ export function StatsGridPageOne({
                 </div>
 
                 {/* Win Rate / Profitability Panel */}
-                <div className="min-w-0 bg-white rounded-xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-6 flex flex-col justify-between">
+                <div className="min-w-0 bg-white rounded-lg border border-zinc-200 p-6 flex flex-col justify-between">
                     <div>
-                        <h3 className="text-sm font-bold text-zinc-900">Win Rate / Performance</h3>
-                        <p className="text-xs text-zinc-500">Closed trade profitability · {scopeLabel}</p>
+                        <h2 className="text-sm font-semibold text-zinc-900">Win Rate / Performance</h2>
+                        <p className="text-xs text-zinc-500">Exit event profitability · {scopeLabel}</p>
                     </div>
 
                     <div className="flex flex-col gap-6 my-4">
                         {renderProgressBar(
-                            "All positions",
+                            "All exit events",
                             otherData.chartOne.succesfullPositions,
                             otherData.chartOne.allPositions
                         )}
                         {renderProgressBar(
-                            "Buy positions",
+                            "Long exit events",
                             otherData.chartTwo.succesfullBuyPositions,
                             otherData.chartTwo.allBuyPositions
                         )}
                         {renderProgressBar(
-                            "Sell positions",
+                            "Short exit events",
                             otherData.chartThree.succesfullSellPositions,
                             otherData.chartThree.allSellPositions
                         )}
                     </div>
 
-                    <div className="bg-zinc-50 border border-zinc-100 rounded-lg p-3 text-[11px] text-zinc-500">
-                        Zero profit trades are included inside the loss cohort to establish strict profitability ratios.
+                    <div className="bg-zinc-50 border border-zinc-200 rounded-lg p-3 text-xs text-zinc-600">
+                        Partial and final exits count as separate exit events. Zero-P&amp;L exit events are included in the loss cohort.
                     </div>
                 </div>
             </div>
 
             {/* Bottom Row: Redesigned Stat Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 w-full">
-                {/* 1. Total Buy Positions */}
-                <div className="bg-white rounded-xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-5 flex flex-col justify-between gap-2">
+                {/* 1. Long exit events */}
+                <div className="bg-white rounded-lg border border-zinc-200 p-5 flex flex-col justify-between gap-2">
                     <div className="flex justify-between items-start">
-                        <span className="text-xs text-zinc-500 font-semibold">Buy transactions</span>
-                        <Target size={14} className="text-zinc-400" />
+                        <span className="text-xs text-zinc-600 font-semibold">Long exit events</span>
+                        <Target size={14} className="text-zinc-400" aria-hidden="true" />
                     </div>
                     <div>
-                        <span className="text-2xl font-extrabold text-zinc-900 tracking-tight">
+                        <span className="text-2xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
                             {otherData.chartFour.allBuyPositions}
                         </span>
-                        <p className="text-[10px] text-zinc-400 mt-1">
-                            Avg/Month: <span className="font-bold text-zinc-700">{otherData.chartFour.averageBuyPositionsPerMonth}</span>
+                        <p className="text-xs text-zinc-500 mt-1">
+                            Avg/Month: <span className="font-bold font-mono tabular-nums text-zinc-800">{otherData.chartFour.averageBuyPositionsPerMonth}</span>
                         </p>
                     </div>
                 </div>
 
-                {/* 2. Total Sell Positions */}
-                <div className="bg-white rounded-xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-5 flex flex-col justify-between gap-2">
+                {/* 2. Short exit events */}
+                <div className="bg-white rounded-lg border border-zinc-200 p-5 flex flex-col justify-between gap-2">
                     <div className="flex justify-between items-start">
-                        <span className="text-xs text-zinc-500 font-semibold">Sell transactions</span>
-                        <Target size={14} className="text-zinc-400" />
+                        <span className="text-xs text-zinc-600 font-semibold">Short exit events</span>
+                        <Target size={14} className="text-zinc-400" aria-hidden="true" />
                     </div>
                     <div>
-                        <span className="text-2xl font-extrabold text-zinc-900 tracking-tight">
+                        <span className="text-2xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
                             {otherData.chartFive.allSellPositions}
                         </span>
-                        <p className="text-[10px] text-zinc-400 mt-1">
-                            Avg/Month: <span className="font-bold text-zinc-700">{otherData.chartFive.averageSellPositionsPerMonth}</span>
+                        <p className="text-xs text-zinc-500 mt-1">
+                            Avg/Month: <span className="font-bold font-mono tabular-nums text-zinc-800">{otherData.chartFive.averageSellPositionsPerMonth}</span>
                         </p>
                     </div>
                 </div>
 
                 {/* 3. Average time in position */}
-                <div className="bg-white rounded-xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-5 flex flex-col justify-between gap-2">
+                <div className="bg-white rounded-lg border border-zinc-200 p-5 flex flex-col justify-between gap-2">
                     <div className="flex justify-between items-start">
-                        <span className="text-xs text-zinc-500 font-semibold">Average hold duration</span>
-                        <Clock size={14} className="text-zinc-400" />
+                        <span className="text-xs text-zinc-600 font-semibold">Average hold duration per exit event</span>
+                        <Clock size={14} className="text-zinc-400" aria-hidden="true" />
                     </div>
                     <div className="flex flex-col gap-1">
                         <div className="flex justify-between text-xs">
-                            <span className="text-zinc-400 font-medium">Buys:</span>
-                            <span className="font-bold text-zinc-800">{formatDuration(otherData.chartSix.averageTimeInBuyPosition)}</span>
+                            <span className="text-zinc-500 font-medium">Buys:</span>
+                            <span className="font-bold font-mono tabular-nums text-zinc-800">{formatDuration(otherData.chartSix.averageTimeInBuyPosition, otherData.chartFour.allBuyPositions)}</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                            <span className="text-zinc-400 font-medium">Sells:</span>
-                            <span className="font-bold text-zinc-800">{formatDuration(otherData.chartSix.averageTimeInSellPosition)}</span>
+                            <span className="text-zinc-500 font-medium">Sells:</span>
+                            <span className="font-bold font-mono tabular-nums text-zinc-800">{formatDuration(otherData.chartSix.averageTimeInSellPosition, otherData.chartFive.allSellPositions)}</span>
                         </div>
                     </div>
                 </div>
 
                 {/* 4. Streaks */}
-                <div className="bg-white rounded-xl border border-zinc-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.04)] p-5 flex flex-col justify-between gap-2">
+                <div className="bg-white rounded-lg border border-zinc-200 p-5 flex flex-col justify-between gap-2">
                     <div className="flex justify-between items-start">
-                        <span className="text-xs text-zinc-500 font-semibold">Consecutive streaks</span>
-                        <Zap size={14} className="text-zinc-400" />
+                        <span className="text-xs text-zinc-600 font-semibold">Consecutive exit events</span>
+                        <Zap size={14} className="text-zinc-400" aria-hidden="true" />
                     </div>
                     <div className="flex items-center gap-3">
-                        <div className="flex-1 bg-emerald-50 border border-emerald-100 rounded-lg p-2 text-center">
-                            <p className="text-[10px] font-semibold text-emerald-600">Wins</p>
-                            <span className="text-sm font-extrabold text-emerald-700">
-                                ▲ {otherData.chartSeven.sequenceProfitable}
+                        <div className="flex-1 bg-emerald-50 border border-emerald-200 rounded-lg p-2 text-center">
+                            <p className="text-xs font-semibold text-emerald-700">Wins</p>
+                            <span className="text-sm font-bold font-mono tabular-nums text-emerald-800">
+                                <span aria-hidden="true">▲ </span>{otherData.chartSeven.sequenceProfitable}
                             </span>
                         </div>
-                        <div className="flex-1 bg-rose-50 border border-rose-100 rounded-lg p-2 text-center">
-                            <p className="text-[10px] font-semibold text-rose-600">Losses</p>
-                            <span className="text-sm font-extrabold text-rose-700">
-                                ▼ {otherData.chartSeven.sequenceLost}
+                        <div className="flex-1 bg-rose-50 border border-rose-200 rounded-lg p-2 text-center">
+                            <p className="text-xs font-semibold text-rose-700">Losses</p>
+                            <span className="text-sm font-bold font-mono tabular-nums text-rose-800">
+                                <span aria-hidden="true">▼ </span>{otherData.chartSeven.sequenceLost}
                             </span>
                         </div>
                     </div>

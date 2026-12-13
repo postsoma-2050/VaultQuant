@@ -9,6 +9,7 @@ interface OdometerConditionalRenderingProps {
     openPositionExposure: number;
     exposureMultiple: number;
     hasCapital: boolean;
+    unrealizedStatus?: "ready" | "loading" | "unavailable";
 }
 
 const currency = (value: number, signed = false) => Number.isFinite(value)
@@ -17,15 +18,22 @@ const currency = (value: number, signed = false) => Number.isFinite(value)
 
 export default function OdometerConditionalRendering({
     startingCapital, currentEquity, netRealizedPnL, unrealizedPnL,
-    openPositionExposure, exposureMultiple, hasCapital,
+    openPositionExposure, exposureMultiple, hasCapital, unrealizedStatus = "ready",
 }: OdometerConditionalRenderingProps) {
     if (!hasCapital) return <div className="py-4"><AddCapitalDialog /></div>;
 
+    const unrealizedDisplay =
+        unrealizedStatus === "loading"
+            ? "Loading..."
+            : unrealizedStatus === "unavailable"
+            ? "Unavailable"
+            : currency(unrealizedPnL, true);
+
     const metrics = [
         { label: "Starting capital", value: currency(startingCapital), detail: "Initial account capital", editable: true },
-        { label: "Current equity", value: currency(currentEquity), detail: "Includes open-position P&L" },
+        { label: "Current equity", value: currency(currentEquity), detail: unrealizedStatus === "unavailable" ? "Excludes unpriced open lots" : "Includes open-position P&L" },
         { label: "Realized P&L", value: currency(netRealizedPnL, true), detail: "Closed trades and partial exits", pnl: netRealizedPnL },
-        { label: "Unrealized P&L", value: currency(unrealizedPnL, true), detail: "Priced open positions", pnl: unrealizedPnL },
+        { label: "Unrealized P&L", value: unrealizedDisplay, detail: unrealizedStatus === "unavailable" ? "Live quotes unavailable" : "Priced open positions", pnl: unrealizedStatus === "ready" ? unrealizedPnL : undefined },
         { label: "Open exposure", value: currency(openPositionExposure), detail: "Gross value of open positions" },
         { label: "Exposure / equity", value: currentEquity > 0 && Number.isFinite(exposureMultiple) ? `${exposureMultiple.toFixed(2)}×` : "Unavailable", detail: "Gross exposure divided by equity" },
     ];

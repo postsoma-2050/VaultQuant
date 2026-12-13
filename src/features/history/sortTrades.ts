@@ -46,9 +46,9 @@ export function filterTradesBySymbolsAndDate({
         ? null
         : new Set(selectedSymbols.map((symbol) => symbol.trim()));
 
-    const hasCompleteRange = Boolean(dateRange?.from && dateRange?.to);
-    const from = hasCompleteRange ? startOfLocalDay(dateRange!.from!) : null;
-    const to = hasCompleteRange ? endOfLocalDay(dateRange!.to!) : null;
+    const hasRangeStart = Boolean(dateRange?.from);
+    const from = hasRangeStart ? startOfLocalDay(dateRange!.from!) : null;
+    const to = hasRangeStart ? endOfLocalDay(dateRange!.to ?? dateRange!.from!) : null;
 
     return trades.filter((trade) => {
         const symbol = trade.symbolName?.trim();
@@ -143,8 +143,16 @@ export const sortTrades = ({
                     timeStringToMinutes(aTime)
                 );
             }
-            case "result":
-                return Number(b[sortBy]) - Number(a[sortBy]);
+            case "result": {
+                const aVal = Number(a.result);
+                const bVal = Number(b.result);
+                const aFinite = a.result !== undefined && a.result !== "" && Number.isFinite(aVal);
+                const bFinite = b.result !== undefined && b.result !== "" && Number.isFinite(bVal);
+                if (!aFinite && !bFinite) return 0;
+                if (!aFinite) return 1;
+                if (!bFinite) return -1;
+                return bVal - aVal;
+            }
 
             default:
                 return 0;

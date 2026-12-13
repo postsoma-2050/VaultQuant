@@ -49,12 +49,23 @@ export function JournalSidebar({ dates }: JournalSidebarProps) {
     const filteredEntries = useMemo(() => {
         const query = searchQuery.trim().toLowerCase();
         if (!query) return entriesList;
-        return entriesList.filter(
-            (entry) =>
+        return entriesList.filter((entry) => {
+            const formatted = dayjs(entry.date).format("D MMM YYYY").toLowerCase();
+            return (
                 entry.date.toLowerCase().includes(query) ||
+                formatted.includes(query) ||
                 (entry.summary && entry.summary.toLowerCase().includes(query))
-        );
+            );
+        });
     }, [entriesList, searchQuery]);
+
+    const activeDateFromPath = useMemo(() => {
+        const match = pathname.match(/^\/private\/journal\/(\d{4})\/(\d{2})\/(\d{2})$/);
+        if (!match) return undefined;
+        const dateStr = `${match[1]}-${match[2]}-${match[3]}`;
+        if (!isValidJournalDate(dateStr)) return undefined;
+        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    }, [pathname]);
 
     // Build tree structure from filtered entries
     const tree = useMemo(() => {
@@ -139,8 +150,9 @@ export function JournalSidebar({ dates }: JournalSidebarProps) {
                     Write Today&apos;s Entry
                 </Link>
                 <div className="relative mb-4 px-1.5">
-                    <Search className="absolute left-3.5 top-2.5 h-3.5 w-3.5 text-zinc-400" />
+                    <Search className="absolute left-3.5 top-2.5 h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
                     <Input
+                        aria-label="Search journal entries"
                         placeholder="Search entries..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
@@ -148,41 +160,51 @@ export function JournalSidebar({ dates }: JournalSidebarProps) {
                     />
                 </div>
                 <div className="space-y-1">
-                    {sortedYears.map((year) => (
+                    {sortedYears.map((year) => {
+                        const isSearching = searchQuery.trim() !== "";
+                        const isYearExpanded = isSearching || expandedYears.includes(year);
+                        return (
                         <div key={year}>
                             <button
+                                type="button"
+                                aria-expanded={isYearExpanded}
                                 onClick={() => toggleYear(year)}
                                 className="flex items-center w-full px-2 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-100 rounded-md transition-colors"
                             >
                                 <ChevronRight
+                                    aria-hidden="true"
                                     className={cn(
                                         "h-4 w-4 mr-1 text-zinc-400 transition-transform",
-                                        expandedYears.includes(year) && "rotate-90"
+                                        isYearExpanded && "rotate-90"
                                     )}
                                 />
                                 {year}
                             </button>
 
-                            {expandedYears.includes(year) && (
+                            {isYearExpanded && (
                                 <div className="ml-4 mt-1 space-y-1 border-l border-zinc-200 pl-2">
                                     {Object.keys(tree[year]).map((month) => {
                                         const monthKey = `${year}-${month}`;
+                                        const isMonthExpanded = isSearching || expandedMonths.includes(monthKey);
                                         return (
                                             <div key={monthKey}>
                                                 <button
+                                                    type="button"
+                                                    aria-expanded={isMonthExpanded}
                                                     onClick={() => toggleMonth(monthKey)}
                                                     className="flex items-center w-full px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 rounded-md transition-colors"
                                                 >
                                                     <ChevronRight
+                                                        aria-hidden="true"
                                                         className={cn(
                                                             "h-3.5 w-3.5 mr-1 text-zinc-400 transition-transform",
-                                                            expandedMonths.includes(monthKey) && "rotate-90"
+                                                            isMonthExpanded && "rotate-90"
                                                         )}
                                                     />
                                                     {month}
                                                 </button>
 
-                                                {expandedMonths.includes(monthKey) && (
+                                                {isMonthExpanded && (
                                                     <div className="ml-4 mt-1 space-y-1 border-l border-zinc-200 pl-2">
                                                         {tree[year][month].map((date) => {
                                                             const d = dayjs(date);
@@ -192,19 +214,25 @@ export function JournalSidebar({ dates }: JournalSidebarProps) {
                                                                 <Link
                                                                     key={date}
                                                                     href={toJournalPath(date) ?? "/private/journal"}
+                                                                    aria-current={isActive ? "page" : undefined}
                                                                     className={cn(
                                                                         "flex min-w-0 w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-sm transition-colors",
                                                                         isActive
                                                                             ? "bg-zinc-200/80 text-zinc-900 font-medium"
-                                                                            : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+                                                                            : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
                                                                     )}
                                                                 >
                                                                     <div className="flex items-center w-full">
-                                                                        <FileText className="h-3.5 w-3.5 mr-2 opacity-70 shrink-0" />
+                                                                        <FileText className="h-3.5 w-3.5 mr-2 opacity-70 shrink-0" aria-hidden="true" />
                                                                         <span>{d.format("D MMM")}</span>
                                                                     </div>
                                                                     {summary && (
-                                                                        <span className="block max-w-full truncate pl-5 text-[11px] font-normal text-zinc-400">
+                                                                        <span
+                                                                            className={cn(
+                                                                                "block max-w-full truncate pl-5 text-xs font-normal",
+                                                                                isActive ? "text-zinc-700" : "text-zinc-600"
+                                                                            )}
+                                                                        >
                                                                             {summary}
                                                                         </span>
                                                                     )}
@@ -219,10 +247,20 @@ export function JournalSidebar({ dates }: JournalSidebarProps) {
                                 </div>
                             )}
                         </div>
-                    ))}
+                        );
+                    })}
                     {sortedYears.length === 0 && (
-                        <div className="text-sm text-zinc-400 px-2 py-4 text-center">
-                            No entries yet
+                        <div className="text-sm text-zinc-500 px-2 py-4 text-center space-y-2">
+                            <p>{searchQuery.trim() ? "No matching entries" : "No entries yet"}</p>
+                            {searchQuery.trim() && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSearchQuery("")}
+                                    className="text-xs font-medium text-zinc-700 hover:text-zinc-900 underline"
+                                >
+                                    Clear search
+                                </button>
+                            )}
                         </div>
                     )}
                 </div>
@@ -232,16 +270,19 @@ export function JournalSidebar({ dates }: JournalSidebarProps) {
                 <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
                     <PopoverTrigger asChild>
                         <Button
+                            type="button"
                             variant="outline"
                             className="w-full justify-start text-left font-normal text-sm"
                         >
-                            <CalendarIcon className="mr-2 h-4 w-4 text-zinc-400" />
+                            <CalendarIcon className="mr-2 h-4 w-4 text-zinc-400" aria-hidden="true" />
                             Select day
                         </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-2 bg-white border border-zinc-200 shadow-md rounded-md flex flex-col gap-1" align="start">
                         <Calendar
                             mode="single"
+                            selected={activeDateFromPath}
+                            defaultMonth={activeDateFromPath}
                             onSelect={handleDateSelect}
                             initialFocus
                         />

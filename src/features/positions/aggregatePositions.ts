@@ -57,6 +57,10 @@ function safeNumber(val: unknown, fallback = 0): number {
     return Number.isFinite(num) ? num : fallback;
 }
 
+export function isActiveOpenTrade(trade: Trades): boolean {
+    return !trade.closeDate && trade.isActiveTrade !== false && safeNumber(trade.quantity) > 0;
+}
+
 /**
  * Aggregates a list of trades into unified positions (strictly read-only).
  * Filters for active trades (isActiveTrade !== false, no closeDate, remaining quantity > 0)
@@ -68,12 +72,7 @@ export function aggregateOpenPositions(allTrades: Trades[]): AggregatedPosition[
     }
 
     // 1. Filter active trades
-    const activeTrades = allTrades.filter((t) => {
-        const isNotClosed = !t.closeDate || t.closeDate === "";
-        const isActive = t.isActiveTrade !== false;
-        const hasQty = safeNumber(t.quantity) > 0;
-        return isNotClosed && isActive && hasQty;
-    });
+    const activeTrades = allTrades.filter(isActiveOpenTrade);
 
     // 2. Group by Key
     const groups: Record<string, Trades[]> = {};
@@ -137,7 +136,7 @@ export function aggregateOpenPositions(allTrades: Trades[]): AggregatedPosition[
                         : (ev.quantitySold !== undefined ? -ev.quantitySold : 0);
                     const evPrice = safeNumber(ev.price ?? ev.sellPrice);
                     const evQty = Math.abs(qChange > 0 ? qChange : (ev.quantitySold || qChange));
-                    
+
                     let determinedType: "add" | "reduce" | "close" = "reduce";
                     if (ev.eventType) {
                         determinedType = ev.eventType;
@@ -213,7 +212,7 @@ export function calculatePositionPnL(
 
     const isBuy = pos.positionType === "buy";
     const pnl = (markPrice - pos.avgEntryPrice) * pos.totalQuantity * (isBuy ? 1 : -1);
-    const pnlPercent = pos.avgEntryPrice > 0 
+    const pnlPercent = pos.avgEntryPrice > 0
         ? ((markPrice - pos.avgEntryPrice) / pos.avgEntryPrice) * 100 * (isBuy ? 1 : -1)
         : 0;
     const marketValue = markPrice * pos.totalQuantity;

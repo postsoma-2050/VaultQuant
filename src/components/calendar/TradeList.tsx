@@ -1,4 +1,6 @@
+import { ChevronRight } from "lucide-react";
 import { TradeDisplayItem } from "@/features/calendar/getClosedTradesForDay";
+import { isActiveOpenTrade } from "@/features/positions/aggregatePositions";
 import { Trades } from "@/types";
 
 interface TradeListProps {
@@ -6,9 +8,10 @@ interface TradeListProps {
     displayItems?: TradeDisplayItem[];
     title: string;
     type: "open" | "closed" | "all";
+    onSelectTrade?: (trade: Trades) => void;
 }
 
-export const TradeList = ({ trades, displayItems, title, type }: TradeListProps) => {
+export const TradeList = ({ trades, displayItems, title, type, onSelectTrade }: TradeListProps) => {
     // Convert trades to display items if displayItems not provided
     const items: TradeDisplayItem[] = displayItems || (trades || []).map((t) => ({
         id: t.id,
@@ -47,11 +50,8 @@ export const TradeList = ({ trades, displayItems, title, type }: TradeListProps)
                     const isReduce = item.eventType === "reduce";
                     const isClose = item.eventType === "close";
 
-                    return (
-                        <div
-                            key={item.id}
-                            className="flex items-center justify-between px-3.5 py-2 hover:bg-zinc-50/80 transition-colors"
-                        >
+                    const rowContent = (
+                        <>
                             <div className="flex items-center gap-2 min-w-0">
                                 <span
                                     className={`shrink-0 text-[10px] w-4 h-4 rounded font-mono font-bold flex items-center justify-center ${
@@ -66,28 +66,34 @@ export const TradeList = ({ trades, displayItems, title, type }: TradeListProps)
                                             {item.symbolName}
                                         </span>
                                         {item.eventType === "open" && (
-                                            <span className="shrink-0 text-[9px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold uppercase">
-                                                Open
-                                            </span>
+                                            isActiveOpenTrade(item.originalTrade) ? (
+                                                <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold uppercase">
+                                                    Open
+                                                </span>
+                                            ) : (
+                                                <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200 font-semibold uppercase">
+                                                    Entry
+                                                </span>
+                                            )
                                         )}
                                         {item.eventType === "add" && (
-                                            <span className="shrink-0 text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold uppercase">
+                                            <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold uppercase">
                                                 Add
                                             </span>
                                         )}
                                         {isReduce && (
-                                            <span className="shrink-0 text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold uppercase">
+                                            <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold uppercase">
                                                 Reduce
                                             </span>
                                         )}
                                         {isClose && (
-                                            <span className="shrink-0 text-[9px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-semibold uppercase">
+                                            <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-semibold uppercase">
                                                 Close
                                             </span>
                                         )}
                                     </div>
                                     {item.time && (
-                                        <span className="text-[10px] text-zinc-400 font-mono">
+                                        <span className="text-[11px] text-zinc-500 font-mono tabular-nums">
                                             {item.time}
                                         </span>
                                     )}
@@ -97,28 +103,61 @@ export const TradeList = ({ trades, displayItems, title, type }: TradeListProps)
                             <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
                                 {/* Quantity */}
                                 <div className="text-right">
-                                    <span className="text-[10px] text-zinc-400 block font-sans">Qty</span>
+                                    <span className="text-[10px] text-zinc-500 block font-sans">Qty</span>
                                     <p className="font-semibold text-zinc-700 text-xs">
                                         {isScaleIn ? "+" : "-"}{Number(item.quantity ?? 0).toLocaleString()}
                                     </p>
                                 </div>
 
                                 {/* Price / Result */}
-                                <div className="text-right min-w-[55px]">
-                                    <span className="text-[10px] text-zinc-400 block font-sans">
-                                        {item.result !== undefined ? "P/L" : "Price"}
+                                <div className="text-right min-w-[60px]">
+                                    <span className="text-[10px] text-zinc-500 block font-sans">
+                                        {item.result !== undefined ? "P&L" : "Price"}
                                     </span>
                                     {item.result !== undefined ? (
-                                        <p className={`font-bold text-xs ${item.result >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-                                            {item.result >= 0 ? "+" : "-"}${Math.abs(Number(item.result)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        <p className={`font-bold text-xs ${
+                                            Number(item.result) > 0
+                                                ? "text-emerald-700"
+                                                : Number(item.result) < 0
+                                                ? "text-rose-700"
+                                                : "text-zinc-700"
+                                        }`}>
+                                            {Number(item.result) > 0 ? "+" : Number(item.result) < 0 ? "-" : ""}${Math.abs(Number(item.result)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                         </p>
                                     ) : (
                                         <p className="font-medium text-zinc-700 text-xs">
-                                            ${Number(item.price ?? item.entryPrice ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
+                                            {item.price !== undefined && item.price !== "" && Number(item.price) > 0
+                                                ? `$${Number(item.price).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
+                                                : "—"}
                                         </p>
                                     )}
                                 </div>
+                                {onSelectTrade && (
+                                    <ChevronRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+                                )}
                             </div>
+                        </>
+                    );
+
+                    if (onSelectTrade) {
+                        return (
+                            <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => onSelectTrade(item.originalTrade)}
+                                className="w-full text-left flex items-center justify-between px-3.5 py-2.5 hover:bg-zinc-50 transition-colors cursor-pointer"
+                            >
+                                {rowContent}
+                            </button>
+                        );
+                    }
+
+                    return (
+                        <div
+                            key={item.id}
+                            className="flex items-center justify-between px-3.5 py-2"
+                        >
+                            {rowContent}
                         </div>
                     );
                 })}

@@ -32,7 +32,49 @@ interface UseTradeFormProps {
     onRequestClose?: () => void;
 }
 
+function recoverInitialBaseline(trade: Trades): { quantity: string; entryPrice: string } {
+    const events = trade.closeEvents || [];
+    const storedQty = Number(trade.openOtherDetails?.initialQty);
+    const storedPrice = Number(trade.openOtherDetails?.initialEntryPrice);
+    if (Number.isFinite(storedQty) && storedQty > 0 && Number.isFinite(storedPrice) && storedPrice >= 0) {
+        return { quantity: String(storedQty), entryPrice: String(storedPrice) };
+    }
+    if (events.length === 0) {
+        return { quantity: trade.quantity || "", entryPrice: trade.entryPrice || "" };
+    }
+    let qty = Number(trade.quantity) || 0;
+    let price = Number(trade.entryPrice) || 0;
+    const sorted = [...events].sort((a, b) =>
+        `${(a.date || "").split("T")[0]} ${a.time || "00:00"}`.localeCompare(
+            `${(b.date || "").split("T")[0]} ${b.time || "00:00"}`
+        )
+    );
+    for (const ev of sorted.reverse()) {
+        const qChange =
+            ev.quantityChange !== undefined
+                ? Number(ev.quantityChange)
+                : ev.quantitySold !== undefined
+                ? -Math.abs(Number(ev.quantitySold))
+                : 0;
+        const evPrice = Number(ev.price ?? ev.sellPrice ?? 0);
+        if (qChange > 0) {
+            const prevQty = qty - qChange;
+            if (prevQty > 0.000001) {
+                price = (price * qty - evPrice * qChange) / prevQty;
+            }
+            qty = prevQty;
+        } else if (qChange < 0) {
+            qty += Math.abs(qChange);
+        }
+    }
+    return {
+        quantity: qty > 0.000001 ? String(Number(qty.toFixed(8))) : trade.quantity || "",
+        entryPrice: Number.isFinite(price) && price > 0 ? String(Number(price.toFixed(10))) : trade.entryPrice || "",
+    };
+}
+
 export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestClose }: UseTradeFormProps) => {
+    const recoveredBaseline = editMode && existingTrade ? recoverInitialBaseline(existingTrade) : null;
     const [openDate, setOpenDate] = useState<Date>();
     const [closeDate, setCloseDate] = useState<Date>();
     const [symbolLabels, setSymbolLabels] = useState<string[]>([]);
@@ -61,9 +103,9 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
             deposit: existingTrade.deposit || "",
             instrumentName: existingTrade.instrumentName || "",
             symbolName: existingTrade.symbolName || "",
-            entryPrice: existingTrade.openOtherDetails?.initialEntryPrice || existingTrade.entryPrice || "",
+            entryPrice: recoveredBaseline?.entryPrice ?? existingTrade.entryPrice ?? "",
             totalCost: existingTrade.totalCost || "",
-            quantity: existingTrade.openOtherDetails?.initialQty || existingTrade.quantity || "",
+            quantity: recoveredBaseline?.quantity ?? existingTrade.quantity ?? "",
             sellPrice: existingTrade.sellPrice || "",
             quantitySold: existingTrade.quantitySold || "",
             strategyName: existingTrade.strategyName || "",
@@ -79,7 +121,7 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
         } : {
             positionType: "buy",
             openDate: undefined,
-            openTime: "12:30",
+            openTime: dayjs().format("HH:mm"),
             closeDate: "",
             closeTime: "",
             isActiveTrade: true,
@@ -116,9 +158,9 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
 
         const selectedStrategy = localStrategies.find(s => s.id === selectedStrategyId);
         if (selectedStrategy) {
-            const appliedRules = selectedStrategy.openPositionRules.filter(r =>
-                updatedCheckedRules.includes(r.id)
-            );
+            const appliedRules = selectedStrategy.openPositionRules
+                .filter(r => updatedCheckedRules.includes(r.id))
+                .map(r => ({ ...r, satisfied: true }));
             form.setValue("appliedOpenRules", appliedRules);
         }
     };
@@ -135,19 +177,22 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
 
         const selectedStrategy = localStrategies.find(s => s.id === selectedStrategyId);
         if (selectedStrategy) {
-            const appliedRules = selectedStrategy.closePositionRules.filter(r =>
-                updatedCheckedRules.includes(r.id)
-            );
+            const appliedRules = selectedStrategy.closePositionRules
+                .filter(r => updatedCheckedRules.includes(r.id))
+                .map(r => ({ ...r, satisfied: true }));
             form.setValue("appliedCloseRules", appliedRules);
         }
     };
 
     const handleStrategyChange = (value: string) => {
-        form.setValue("strategyName", value);
-        const selectedStrategy = localStrategies.find(s => s.strategyName === value);
+        const cleanId = value === "none" ? "" : value;
+        const selectedStrategy = cleanId ? localStrategies.find(s => s.id === cleanId) : undefined;
         const strategyId = selectedStrategy?.id || "";
+        const strategyName = selectedStrategy?.strategyName || "";
+
         setSelectedStrategyId(strategyId);
         form.setValue("strategyId", strategyId || null);
+        form.setValue("strategyName", strategyName);
         // Reset checked rules when strategy changes
         setCheckedOpenRules([]);
         setCheckedCloseRules([]);
@@ -159,15 +204,27 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
     const onSubmit = async (tradeData: z.infer<typeof newTradeFormSchema>) => {
         setSubmittingTrade(true);
 
-        // Normalize close fields: if closeDate provided but closeTime missing, default to 12:30
+        // Normalize open/close fields
         const hasCloseDate = Boolean(tradeData.closeDate && tradeData.closeDate.trim() !== "");
-        const baseData = { ...tradeData };
+        const baseData = {
+            ...tradeData,
+            symbolName: tradeData.symbolName.trim().toUpperCase(),
+            openTime: tradeData.openTime?.trim() || dayjs().format("HH:mm"),
+        };
         if (hasCloseDate && (!baseData.closeTime || baseData.closeTime.trim() === "")) {
-            baseData.closeTime = "12:30";
+            baseData.closeTime = dayjs().format("HH:mm");
         }
 
-        // Require result if closeDate is provided
+        // Require result (and exit price when closing an active trade) if closeDate is provided
         if (hasCloseDate) {
+            if (editMode && existingTrade && !existingTrade.closeDate) {
+                const exitPriceNum = Number(baseData.sellPrice);
+                if (!baseData.sellPrice?.trim() || !Number.isFinite(exitPriceNum) || exitPriceNum <= 0) {
+                    toast.error("Please provide an exit price greater than 0 when closing this trade.");
+                    setSubmittingTrade(false);
+                    return;
+                }
+            }
             const res = baseData.result?.trim();
             if (!res) {
                 toast.error("Please provide a result when setting a close date.");
@@ -177,7 +234,9 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
         }
 
         // Remaining quantity is the current remaining holding quantity on existingTrade
-        const remainingQty = Number(existingTrade?.quantity || baseData.quantity) || 0;
+        const remainingQty = editMode && existingTrade
+            ? (Number(existingTrade.quantity) || 0)
+            : (Number(baseData.quantity) || 0);
         const currentSoldQty = Number(baseData.quantitySold) || 0;
 
         // Determine if this is a partial close
@@ -186,14 +245,14 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
         try {
             let result;
             if (editMode && existingTrade) {
-                if (hasCloseDate) {
+                if (hasCloseDate && !existingTrade.closeDate) {
                     // Unified adjust position path for closing/reducing
                     const adjustQty = isPartialClose ? -currentSoldQty : -remainingQty;
                     const adjustData = {
                         adjustQty: String(adjustQty),
                         adjustPrice: baseData.sellPrice || "0",
                         adjustDate: baseData.closeDate || "",
-                        adjustTime: baseData.closeTime || "12:30",
+                        adjustTime: baseData.closeTime || dayjs().format("HH:mm"),
                     };
 
                     const { notes, ...extraFields } = baseData;
@@ -201,7 +260,7 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
                     result = await adjustTradePosition(existingTrade.id, adjustData, extraFields as unknown as Partial<Trades>);
 
                     if (result?.error) {
-                        toast.error("There was an error closing/adjusting your trade!");
+                        toast.error(result.message || "There was an error closing/adjusting your trade!");
                         setSubmittingTrade(false);
                         return;
                     }
@@ -237,10 +296,10 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
                             }
                         }
 
-                        // Preserving notes from DB
+                        // Preserving latest notes
                         const tradeForRedux = {
                             ...result.updatedTrade,
-                            notes: existingTrade.notes, // keep notes unchanged here
+                            notes: result.updatedTrade.notes ?? existingTrade.notes,
                         };
 
                         dispatch(updateTradeInList(tradeForRedux));
@@ -249,11 +308,18 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
 
                     toast.success(isPartialClose ? `Partial close recorded! ${remainingQty - currentSoldQty} units remaining.` : "Trade closed successfully!");
                 } else {
-                    // Regular edit (no close date)
-                    result = await updateTradeRecord(baseData, existingTrade.id);
+                    // Existing closed trades or simple open trade edits update their record directly
+                    const updatePayload = !existingTrade.closeEvents?.length
+                        ? {
+                            ...baseData,
+                            isActiveTrade: !hasCloseDate,
+                            ...(hasCloseDate ? {} : { closeDate: "", closeTime: "", sellPrice: "", quantitySold: "", result: "" }),
+                        }
+                        : baseData;
+                    result = await updateTradeRecord(updatePayload, existingTrade.id);
 
                     if (result?.error) {
-                        toast.error("There was an error updating your trade!");
+                        toast.error(result.message || "There was an error updating your trade!");
                         setSubmittingTrade(false);
                         return;
                     }
@@ -277,7 +343,7 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
                 result = await createNewTradeRecord(updatedTradeData, customId);
 
                 if (result?.error) {
-                    toast.error("There was an error saving your trade!");
+                    toast.error(result.message || "There was an error saving your trade!");
                     return;
                 }
 
@@ -314,9 +380,26 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
                 }
 
                 // Always update the trade list (for both open and closed trades)
+                const normalizedNotes =
+                    updatedTradeData.notes && updatedTradeData.notes.trim() !== ""
+                        ? (() => {
+                            try {
+                                JSON.parse(updatedTradeData.notes);
+                                return updatedTradeData.notes;
+                            } catch {
+                                return JSON.stringify([{
+                                    id: uuidv4(),
+                                    createdAt: new Date().toISOString(),
+                                    text: updatedTradeData.notes,
+                                    category: "general",
+                                }]);
+                            }
+                        })()
+                        : updatedTradeData.notes;
                 dispatch(updateListOfTrades({
                     id: customId,
                     ...updatedTradeData,
+                    notes: normalizedNotes,
                 }));
 
                 // Refresh server data to sync across all pages
@@ -342,38 +425,50 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
 
     // Debounced real-time validation of Yahoo Finance symbol availability
     useEffect(() => {
-        if (!symbolName || symbolName.trim().length === 0) {
+        const trimmed = symbolName?.trim() || "";
+        if (!trimmed) {
             setValidationState("idle");
             setValidationPrice(undefined);
             setBypassValidation(false);
             return;
         }
 
+        if (editMode && trimmed.toUpperCase() === (existingTrade?.symbolName || "").trim().toUpperCase()) {
+            setBypassValidation(true);
+        }
+
+        const controller = new AbortController();
         setValidationState("validating");
         setValidationPrice(undefined);
 
         const debounceTimer = setTimeout(async () => {
             try {
-                const res = await fetch(`/api/market-price?symbols=${encodeURIComponent(symbolName.trim())}`);
+                const res = await fetch(`/api/market-price?symbols=${encodeURIComponent(trimmed)}`, {
+                    signal: controller.signal,
+                });
                 if (!res.ok) {
                     setValidationState("invalid");
                     return;
                 }
                 const json = await res.json();
-                const price = json[symbolName.trim()];
+                const price = json[trimmed] ?? json[trimmed.toUpperCase()];
                 if (price !== undefined && price !== null && Number(price) > 0) {
                     setValidationState("valid");
                     setValidationPrice(Number(price));
                 } else {
                     setValidationState("invalid");
                 }
-            } catch {
+            } catch (err) {
+                if ((err as Error)?.name === "AbortError") return;
                 setValidationState("invalid");
             }
         }, 500);
 
-        return () => clearTimeout(debounceTimer);
-    }, [symbolName]);
+        return () => {
+            clearTimeout(debounceTimer);
+            controller.abort();
+        };
+    }, [symbolName, editMode, existingTrade?.symbolName]);
 
     // Effects
     useEffect(() => {
@@ -399,13 +494,28 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
             // Set strategy ID and rules if trade has strategy
             if (existingTrade.strategyId) {
                 setSelectedStrategyId(existingTrade.strategyId);
-                // Set checked rules based on applied rules
+                form.setValue("strategyId", existingTrade.strategyId);
+                // Set checked rules based on satisfied applied rules
                 if (existingTrade.appliedOpenRules) {
-                    setCheckedOpenRules(existingTrade.appliedOpenRules.map(rule => rule.id));
+                    setCheckedOpenRules(
+                        existingTrade.appliedOpenRules
+                            .filter(rule => rule.satisfied !== false)
+                            .map(rule => rule.id)
+                    );
                 }
                 if (existingTrade.appliedCloseRules) {
-                    setCheckedCloseRules(existingTrade.appliedCloseRules.map(rule => rule.id));
+                    setCheckedCloseRules(
+                        existingTrade.appliedCloseRules
+                            .filter(rule => rule.satisfied !== false)
+                            .map(rule => rule.id)
+                    );
                 }
+            } else {
+                setSelectedStrategyId("");
+                form.setValue("strategyId", null);
+                form.setValue("strategyName", "");
+                setCheckedOpenRules([]);
+                setCheckedCloseRules([]);
             }
 
             // Set dates for date pickers
@@ -416,7 +526,7 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
                 setCloseDate(new Date(existingTrade.closeDate));
             }
         }
-    }, [editMode, existingTrade]);
+    }, [editMode, existingTrade, form]);
 
     return {
         // Form
@@ -455,7 +565,9 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
         // Form values
         rating: form.watch("rating"),
 
-        // Mode
+        // Mode & live remaining state
         editMode,
+        remainingQuantity: Number(existingTrade?.quantity) || 0,
+        currentAvgEntryPrice: Number(existingTrade?.entryPrice) || 0,
     };
 };

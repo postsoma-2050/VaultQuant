@@ -106,6 +106,33 @@ assert.equal(
     1,
     "zero-result close is counted in closed-position denominator"
 );
+assert.deepEqual(
+    getDataForSummaryChartGridPageOne([zeroTrade], "1000", recentRange).map(({ pnl, capital }) => ({ pnl, capital })),
+    [{ pnl: 0, capital: 1000 }],
+    "a break-even close remains a flat capital-chart point"
+);
+assert.equal(getOtherDataForGridPageTwo([zeroTrade], "1000", recentRange).chartOne.capitalChanges.length, 6,
+    "a break-even-only history still has capital comparison data");
+for (const result of [undefined, "", "  ", "invalid", "Infinity"]) {
+    assert.equal(getAnalyticsCloses([{ ...zeroTrade, result }], recentRange).length, 0,
+        "an unknown legacy result is not a realized zero");
+}
+const unknownEvent = { ...januaryPartial, closeEvents: [
+    { ...januaryPartial.closeEvents![1], result: undefined },
+] };
+assert.equal(getAnalyticsCloses([unknownEvent], recentRange).length, 0,
+    "an unknown event result is not a realized zero");
+const zeroEventTrade = { ...januaryPartial, closeEvents: [
+    { ...januaryPartial.closeEvents![1], result: 0 },
+] };
+assert.deepEqual(getAnalyticsCloses([zeroEventTrade], recentRange).map(close => close.result), [0]);
+assert.deepEqual(
+    getOtherDataForGridPageTwo([zeroEventTrade], "1000", recentRange).chartOne.capitalChanges,
+    Array(6).fill(1000),
+    "zero-result close events remain in the comparison series just like legacy closes"
+);
+assert.equal(getOtherDataForGridPageOne([zeroEventTrade], recentRange).chartOne.succesfullPositions, 0,
+    "break-even is included in the denominator without becoming a profitable trade");
 
 const dateOnly = baseTrade({
     id: "date-only",

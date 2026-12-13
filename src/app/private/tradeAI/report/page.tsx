@@ -1,16 +1,16 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 
 import { getAIReport } from "@/features/ai/getAiReport";
 import { useAppSelector } from "@/redux/store";
 import {
     ApiResponse,
     ReportType,
-    OpenPositionPayload,
-    PortfolioRiskSummary,
+    AIPayload,
 } from "@/types/tradeAI.types";
-import { Trades } from "@/types";
+import { buildAIContext } from "@/features/ai/buildAIContext";
+import { isActiveOpenTrade, normalizeSymbol } from "@/features/positions/aggregatePositions";
 import ReportPage from "@/components/tradeAI/ReportPage";
 import { useMarketPrices } from "@/hooks/useMarketPrices";
 import CustomLoading from "@/components/CustomLoading";
@@ -19,8 +19,8 @@ import {
     AlertTriangle,
     ArrowLeft,
     CheckCircle2,
+    FileText,
     RefreshCw,
-    Sparkles,
 } from "lucide-react";
 
 type AiStatus = "idle" | "loading" | "ready" | "error";
@@ -35,6 +35,9 @@ function getErrorMessage(error: unknown): string {
 export default function Report() {
     const trades = useAppSelector((state) => state.tradeRecords.listOfTrades);
 
+    const strategies = useAppSelector((state) => state.strategies.strategies);
+    const contextRef = useRef<AIPayload | null>(null);
+
     const [tokens, setTokens] = useState<number | undefined>();
     const [report, setReport] = useState<ReportType | null>(null);
     const [aiStatus, setAiStatus] = useState<AiStatus>("idle");
@@ -43,122 +46,22 @@ export default function Report() {
 
     // 1. Fetch live market prices for active/open positions
     const openTrades = useMemo(() => {
-        return (trades || []).filter((t) => !t.closeDate || t.closeDate === "");
+        return (trades || []).filter(isActiveOpenTrade);
     }, [trades]);
 
     const symbols = useMemo(() => {
-        return [...new Set(openTrades.map((t) => t.symbolName).filter(Boolean))];
+        return [...new Set(openTrades.map((t) => normalizeSymbol(t.symbolName)).filter(Boolean))];
     }, [openTrades]);
 
-    const { prices, lastUpdated, error: pricesError } = useMarketPrices(symbols);
+    const { prices, lastUpdated, error: pricesError, refetch: refetchPrices } = useMarketPrices(symbols);
 
     // If there are open trades, wait for the initial price load
     const isWaitingForPrices = symbols.length > 0 && !lastUpdated && !pricesError;
     const hasEnoughTrades = Boolean(trades && trades.length >= 3);
 
-    // Helper to calculate remaining quantity of a trade (same as OpenTradesTable)
-    const getRemainingQty = (trade: Trades): number => {
-        return Number(trade.quantity) || 0;
-    };
+    const aiPayload = useMemo(() => buildAIContext(trades || [], prices, strategies), [trades, prices, strategies]);
 
-    // 2. Enrich trades with real-time floating P/L for open positions
-    const enrichedTrades = useMemo(() => {
-        return (trades || []).map((trade) => {
-            // If the trade is closed, keep its original result
-            if (trade.closeDate && trade.closeDate !== "") {
-                return trade;
-            }
-
-            // If the trade is open, calculate Unrealized P/L based on current market price
-            const remainingQty = getRemainingQty(trade);
-            const entryPrice = Number(trade.entryPrice);
-            const currentPrice = prices[trade.symbolName] ?? null;
-
-            let unrealizedPnL = 0;
-            if (
-                currentPrice !== null &&
-                !isNaN(entryPrice) &&
-                entryPrice > 0 &&
-                remainingQty > 0
-            ) {
-                unrealizedPnL =
-                    (currentPrice - entryPrice) *
-                    remainingQty *
-                    (trade.positionType === "buy" ? 1 : -1);
-            }
-
-            return {
-                ...trade,
-                result: unrealizedPnL.toString(),
-            };
-        });
-    }, [trades, prices]);
-
-    // 3. Build structured payload for the AI completion endpoint (Open Positions + Portfolio Risk Summary + Closed Trades)
-    const aiPayload = useMemo(() => {
-        const closed = (trades || []).filter((t) => Boolean(t.closeDate && t.closeDate !== ""));
-        const open = (trades || []).filter((t) => !t.closeDate || t.closeDate === "");
-
-        let totalPosValue = 0;
-        let totalUnrealizedPnL = 0;
-        let totalCost = 0;
-
-        const openPositionsPayload: OpenPositionPayload[] = open.map((trade) => {
-            const remainingQty = getRemainingQty(trade);
-            const entryPrice = Number(trade.entryPrice) || 0;
-            const markPrice = prices[trade.symbolName] ?? null;
-
-            let unrealizedPnL: number | null = null;
-            let unrealizedPnLPercent: number | null = null;
-            let positionValue: number | null = null;
-
-            if (markPrice !== null && !isNaN(entryPrice) && entryPrice > 0 && remainingQty > 0) {
-                unrealizedPnL = (markPrice - entryPrice) * remainingQty * (trade.positionType === "buy" ? 1 : -1);
-                unrealizedPnLPercent = ((markPrice - entryPrice) / entryPrice) * 100 * (trade.positionType === "buy" ? 1 : -1);
-                positionValue = markPrice * remainingQty;
-
-                totalPosValue += positionValue;
-                totalUnrealizedPnL += unrealizedPnL;
-                totalCost += entryPrice * remainingQty;
-            }
-
-            return {
-                symbolName: trade.symbolName,
-                positionType: (trade.positionType === "sell" ? "sell" : "buy") as "buy" | "sell",
-                entryPrice,
-                markPrice,
-                quantity: remainingQty,
-                unrealizedPnL,
-                unrealizedPnLPercent,
-                positionValue,
-            };
-        });
-
-        const totalUnrealizedPnLPercent = totalCost > 0 ? (totalUnrealizedPnL / totalCost) * 100 : 0;
-
-        const portfolioSummaryPayload: PortfolioRiskSummary = {
-            totalOpenPositions: openPositionsPayload.length,
-            totalPositionValue: totalPosValue,
-            totalUnrealizedPnL: totalUnrealizedPnL,
-            totalUnrealizedPnLPercent,
-        };
-
-        const closedTradesPayload = closed.map(({ result, symbolName, openTime, positionType }) => ({
-            symbolName,
-            positionType,
-            openTime,
-            result,
-        }));
-
-        return {
-            openPositions: openPositionsPayload,
-            portfolioSummary: portfolioSummaryPayload,
-            closedTrades: closedTradesPayload,
-            trades: enrichedTrades.map(({ result, symbolName, openTime }) => ({ result, symbolName, openTime })),
-        };
-    }, [trades, prices, enrichedTrades]);
-
-    const fetchAiReport = async () => {
+    const fetchAiReport = async (payload: AIPayload, signal: AbortSignal) => {
         setAiStatus("loading");
         setAiError(null);
 
@@ -166,7 +69,8 @@ export default function Report() {
             const res = await fetch("/api/claude", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(aiPayload),
+                body: JSON.stringify(payload),
+                signal,
             });
 
             if (!res.ok) {
@@ -182,6 +86,7 @@ export default function Report() {
                 throw new Error("The AI response was missing its analysis.");
             }
 
+            if (signal.aborted) return;
             setReport((prev) => {
                 if (!prev) return prev;
                 return {
@@ -195,11 +100,13 @@ export default function Report() {
                                 ...claudeReport.claudeComments.recommendations,
                             ],
                         },
+                        ...(prev.timeManagement?.slice(1) ?? []),
                     ],
                 };
             });
             setAiStatus("ready");
         } catch (error) {
+            if (signal.aborted) return;
             console.error("AI report API failed:", error);
             setAiError(getErrorMessage(error));
             setAiStatus("error");
@@ -208,26 +115,21 @@ export default function Report() {
 
     useEffect(() => {
         if (!hasEnoughTrades || isWaitingForPrices) return;
-
-        const localReport = getAIReport(enrichedTrades);
-        // A quote refresh must not erase completed analysis or follow-up messages.
+        const controller = new AbortController();
+        const context = contextRef.current ?? aiPayload;
+        contextRef.current = context;
+        const localReport = getAIReport(context.trades);
         setReport((previous) => previous ?? {
-            moneyManagement: [
-                { type: "system", content: localReport.moneyManagement },
-            ],
-            instruments: [
-                { type: "system", content: localReport.instruments },
-            ],
+            moneyManagement: [{ type: "system", content: localReport.moneyManagement }],
+            instruments: [{ type: "system", content: localReport.instruments }],
             timeManagement: null,
-            portfolioSummary: aiPayload.portfolioSummary,
-            openPositions: aiPayload.openPositions,
+            portfolioSummary: context.portfolioSummary,
+            openPositions: context.openPositions,
+            aiContext: context,
         });
-    }, [hasEnoughTrades, isWaitingForPrices, enrichedTrades, aiPayload]);
-
-    useEffect(() => {
-        if (!hasEnoughTrades || isWaitingForPrices) return;
-        void fetchAiReport();
-        // The retry key deliberately starts a new request without changing payload.
+        void fetchAiReport(context, controller.signal);
+        return () => controller.abort();
+        // Quote refreshes must not replace the analysis snapshot or conversation.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hasEnoughTrades, isWaitingForPrices, requestKey]);
 
@@ -275,12 +177,16 @@ export default function Report() {
     }
 
     return (
-        <div className="flex min-h-full flex-col">
+        <div className="flex h-full min-h-0 flex-col">
             <AiStatusBanner
                 status={aiStatus}
                 error={aiError}
-                pricesUnavailable={pricesError}
-                onRetry={() => setRequestKey((key) => key + 1)}
+                pricesUnavailable={Boolean(report.portfolioSummary?.unpricedPositions)}
+                onRetry={() => {
+                    contextRef.current = null;
+                    refetchPrices();
+                    setRequestKey((key) => key + 1);
+                }}
             />
             <div className="min-h-0 flex-1">
                 <ReportPage
@@ -290,9 +196,8 @@ export default function Report() {
                     report={report}
                     setReport={setReport}
                     setTokens={setTokens}
-                    enrichedTrades={enrichedTrades}
-                    openPositions={aiPayload.openPositions}
-                    portfolioSummary={aiPayload.portfolioSummary}
+                    aiStatus={aiStatus}
+                    aiError={aiError}
                 />
             </div>
         </div>
@@ -317,7 +222,7 @@ function AiStatusBanner({
                 AI analysis ready. Local rule analysis remains available offline.
                 {pricesUnavailable && (
                     <span className="text-amber-700">
-                        Live prices were unavailable; entry values are shown.
+                        Some quotes were unavailable; portfolio value and unrealized P/L are unknown.
                     </span>
                 )}
             </div>
@@ -361,7 +266,7 @@ function AiStatusBanner({
                 {status === "loading" ? (
                     <RefreshCw className="mt-0.5 h-3.5 w-3.5 animate-spin" />
                 ) : (
-                    <Sparkles className="mt-0.5 h-3.5 w-3.5" />
+                    <FileText className="mt-0.5 h-3.5 w-3.5" />
                 )}
                 <span>
                     {status === "loading"
@@ -371,7 +276,7 @@ function AiStatusBanner({
             </div>
             {pricesUnavailable && (
                 <span className="text-amber-700">
-                    Live prices unavailable; saved or entry values are shown.
+                    Some quotes were unavailable; portfolio value and unrealized P/L are unknown.
                 </span>
             )}
         </div>

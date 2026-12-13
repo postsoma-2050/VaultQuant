@@ -5,15 +5,15 @@ import { StatsGridPageOne } from "@/components/StatsGridPageOne";
 import { StatsGridPageTwo } from "@/components/StatsGridPageTwo";
 import { getOtherDataForGridPageTwo } from "@/features/statistics/getDataForDetails";
 import {
+    getAnalyticsCloses,
     getDataForSummaryChartGridPageOne,
     getOtherDataForGridPageOne,
 } from "@/features/statistics/getDataForSummary";
 import { useAppSelector } from "@/redux/store";
 import { getCapital } from "@/server/actions/user";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { useMarketPrices } from "@/hooks/useMarketPrices";
-
-type RangeKey = "1M" | "3M" | "6M" | "YTD" | "ALL";
+import { getAnalyticsRange, type RangeKey } from "@/features/statistics/analyticsRange";
 
 const RANGE_OPTIONS: { value: RangeKey; label: string }[] = [
     { value: "1M", label: "1M" },
@@ -23,14 +23,6 @@ const RANGE_OPTIONS: { value: RangeKey; label: string }[] = [
     { value: "ALL", label: "All" },
 ];
 
-function getRangeStart(range: RangeKey, now = new Date()) {
-    if (range === "1M") return new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
-    if (range === "3M") return new Date(now.getFullYear(), now.getMonth() - 3, now.getDate());
-    if (range === "6M") return new Date(now.getFullYear(), now.getMonth() - 6, now.getDate());
-    if (range === "YTD") return new Date(now.getFullYear(), 0, 1);
-    return undefined;
-}
-
 function getRangeLabel(range: RangeKey) {
     if (range === "ALL") return "All time";
     if (range === "YTD") return "Year to date";
@@ -39,6 +31,7 @@ function getRangeLabel(range: RangeKey) {
 
 export default function Page() {
     const [start, setStart] = useState<string | undefined>();
+    const [capitalStatus, setCapitalStatus] = useState<"loading" | "ready" | "error">("loading");
     const [isSwitchChartsActive, setIsSwitchChartsActive] = useState(false);
     const [range, setRange] = useState<RangeKey>("ALL");
 
@@ -47,18 +40,16 @@ export default function Page() {
     const filteredTrades = useAppSelector((state) => state.history.filteredTrades);
     // Analytics follow the symbol filter. Account Overview intentionally uses all dates.
     const trades = useMemo(() => filteredTrades ?? allTrades ?? [], [filteredTrades, allTrades]);
-    const rangeStart = useMemo(() => getRangeStart(range), [range]);
-    const analyticsRange = useMemo(
-        () => (rangeStart ? { start: rangeStart } : undefined),
-        [rangeStart]
-    );
+    const analyticsRange = useMemo(() => getAnalyticsRange(range), [range]);
     const rangeLabel = getRangeLabel(range);
-    const localCapital = useAppSelector((state) => state.statistics.capital);
+    const localCapital = useAppSelector((state) => state.statistics?.capital);
     const startValueToUse = localCapital ?? start;
 
     // Get symbols for open positions to fetch live prices
     const openTrades = useMemo(() => {
-        return (trades || []).filter((t) => !t.closeDate || t.closeDate === "");
+        return (trades || []).filter(
+            (t) => t.isActiveTrade !== false && (!t.closeDate || t.closeDate === "") && (parseFloat(String(t.quantity || "0")) || 0) > 0
+        );
     }, [trades]);
 
     const openSymbols = useMemo(() => {
@@ -78,22 +69,15 @@ export default function Page() {
     // Live account overview calculations
     const accountOverview = useMemo(() => {
         const capitalNum = parseFloat(startValueToUse || "0") || 0;
-        let netRealizedPnL = 0;
+        const netRealizedPnL = getAnalyticsCloses(trades).reduce((sum, close) => sum + close.result, 0);
         let totalUnrealizedPnL = 0;
         let openPositionExposure = 0;
+        let pricedOpenLots = 0;
         let unpricedOpenLots = 0;
 
         for (const trade of trades || []) {
-            const isClosed = Boolean(trade.closeDate && trade.closeDate !== "");
-            if (isClosed) {
-                netRealizedPnL += parseFloat(String(trade.result || "0")) || 0;
-            } else {
-                // Open trade: sum partial close results
-                const closeEvents = trade.closeEvents || [];
-                const partialPnL = closeEvents.reduce((sum, e) => sum + (e.result || 0), 0);
-                netRealizedPnL += partialPnL;
-
-                // Calculate remaining quantity and entry price
+            const isOpen = trade.isActiveTrade !== false && (!trade.closeDate || trade.closeDate === "");
+            if (isOpen) {
                 const remainingQty = parseFloat(String(trade.quantity || "0")) || 0;
 
                 if (remainingQty > 0) {
@@ -108,9 +92,8 @@ export default function Page() {
                         const isSell = trade.positionType?.trim().toLowerCase() === "sell";
                         const pnl = (currentPrice - entryPrice) * remainingQty * (isSell ? -1 : 1);
                         totalUnrealizedPnL += pnl;
-                    }
-
-                    if (currentPrice === null && quotesSettled) {
+                        pricedOpenLots += 1;
+                    } else if (quotesSettled) {
                         unpricedOpenLots += 1;
                     }
 
@@ -123,6 +106,14 @@ export default function Page() {
 
         const currentEquity = capitalNum + netRealizedPnL + totalUnrealizedPnL;
         const exposureMultiple = currentEquity > 0 ? openPositionExposure / currentEquity : 0;
+        const unrealizedStatus: "ready" | "loading" | "unavailable" =
+            openTrades.length === 0
+                ? "ready"
+                : !quotesSettled
+                ? "loading"
+                : pricedOpenLots === 0
+                ? "unavailable"
+                : "ready";
 
         return {
             startingCapital: capitalNum,
@@ -132,8 +123,9 @@ export default function Page() {
             openPositionExposure,
             exposureMultiple,
             unpricedOpenLots,
+            unrealizedStatus,
         };
-    }, [trades, startValueToUse, prices, quotesSettled]);
+    }, [trades, openTrades.length, startValueToUse, prices, quotesSettled]);
 
     const tradingData = useMemo(
         () => getDataForSummaryChartGridPageOne(trades, startValueToUse, analyticsRange),
@@ -145,79 +137,98 @@ export default function Page() {
         [trades, analyticsRange]
     );
 
-    useEffect(() => {
-        async function fetchData() {
+    const fetchCapital = useCallback(async () => {
+        setCapitalStatus("loading");
+        try {
             const response = await getCapital();
-            if (response && typeof response === "string") {
+            if (typeof response === "string") {
                 setStart(response);
+                setCapitalStatus("ready");
+            } else if (response && typeof response === "object" && "error" in response) {
+                setCapitalStatus("error");
+            } else {
+                setStart(undefined);
+                setCapitalStatus("ready");
             }
+        } catch {
+            setCapitalStatus("error");
         }
-
-        fetchData();
     }, []);
+
+    useEffect(() => {
+        fetchCapital();
+    }, [fetchCapital]);
 
     const endValue = useMemo(() => {
         if (startValueToUse === undefined) return undefined;
-        const reducedTotal = trades.reduce((acc, cur) => {
-            // Only count closed trades for total account balance
-            if (!cur.closeDate || cur.closeDate === "") return acc;
-            const resultVal = Number(cur.result);
-            return acc + (isNaN(resultVal) ? 0 : resultVal);
-        }, 0);
+        const reducedTotal = tradingData.reduce((sum, point) => sum + point.pnl, 0);
         return (Number(startValueToUse) + reducedTotal).toString();
-    }, [startValueToUse, trades]);
+    }, [startValueToUse, tradingData]);
 
     const otherDataPageTwo = useMemo(
         () => getOtherDataForGridPageTwo(trades, startValueToUse, analyticsRange),
         [trades, startValueToUse, analyticsRange]
     );
-    const closedTradeCount = useMemo(
-        () =>
-            trades.filter(
-                (trade) => Boolean(trade.closeDate && trade.closeDate !== "")
-            ).length,
-        [trades]
-    );
+    const closedTradeCount = otherData.chartOne.allPositions;
 
     return (
-        <div className="w-full max-w-none p-6 md:p-8 flex flex-col gap-6 bg-zinc-50/50 min-h-full">
+        <div className="w-full max-w-none p-4 md:p-6 flex flex-col gap-6 bg-zinc-50/50 min-h-full">
             {/* Account Overview Metrics Grid */}
             <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
                     <div>
-                        <h2 className="text-xl font-bold text-zinc-900 tracking-tight">Account Overview</h2>
-                        <p className="text-xs text-zinc-500">
-                            Current account · selected symbols · all dates
+                        <h1 className="text-2xl font-semibold text-zinc-900 tracking-tight">Statistics</h1>
+                        <p className="text-xs text-zinc-600 mt-0.5">
+                            Account overview · selected symbols · all dates
                         </p>
                     </div>
                 </div>
                 {accountOverview.unpricedOpenLots > 0 && (
-                    <p className="text-xs text-amber-700">
+                    <p className="text-xs text-amber-800">
                         {accountOverview.unpricedOpenLots} open {accountOverview.unpricedOpenLots === 1 ? "lot has" : "lots have"} no live quote. Exposure includes cost estimates; unrealized P&amp;L excludes unpriced lots.
                     </p>
                 )}
                 <div className="mt-2">
-                    <OdometerConditionalRendering
-                        startingCapital={accountOverview.startingCapital}
-                        currentEquity={accountOverview.currentEquity}
-                        netRealizedPnL={accountOverview.netRealizedPnL}
-                        unrealizedPnL={accountOverview.unrealizedPnL}
-                        openPositionExposure={accountOverview.openPositionExposure}
-                        exposureMultiple={accountOverview.exposureMultiple}
-                        hasCapital={startValueToUse !== undefined}
-                    />
+                    {capitalStatus === "error" && startValueToUse === undefined ? (
+                        <div role="alert" className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+                            <span>Unable to load starting capital from local storage.</span>
+                            <button
+                                type="button"
+                                onClick={fetchCapital}
+                                className="font-semibold underline hover:text-rose-950"
+                            >
+                                Retry
+                            </button>
+                        </div>
+                    ) : capitalStatus === "loading" && startValueToUse === undefined ? (
+                        <div role="status" className="rounded-lg border border-zinc-200 bg-white px-4 py-6 text-xs text-zinc-500">
+                            Loading account overview...
+                        </div>
+                    ) : (
+                        <OdometerConditionalRendering
+                            startingCapital={accountOverview.startingCapital}
+                            currentEquity={accountOverview.currentEquity}
+                            netRealizedPnL={accountOverview.netRealizedPnL}
+                            unrealizedPnL={accountOverview.unrealizedPnL}
+                            openPositionExposure={accountOverview.openPositionExposure}
+                            exposureMultiple={accountOverview.exposureMultiple}
+                            hasCapital={startValueToUse !== undefined}
+                            unrealizedStatus={accountOverview.unrealizedStatus}
+                        />
+                    )}
                 </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/80 px-4 mt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/80 px-1 mt-2">
                 <div className="flex gap-6">
                     <button
+                        type="button"
                         onClick={() => setIsSwitchChartsActive(false)}
                         aria-pressed={!isSwitchChartsActive}
                         className={`pb-3 text-sm font-semibold transition-all relative ${
                             !isSwitchChartsActive
                                 ? "text-zinc-900 font-bold"
-                                : "text-zinc-400 hover:text-zinc-600"
+                                : "text-zinc-600 hover:text-zinc-900"
                         }`}
                     >
                         Summary
@@ -226,12 +237,13 @@ export default function Page() {
                         )}
                     </button>
                     <button
+                        type="button"
                         onClick={() => setIsSwitchChartsActive(true)}
                         aria-pressed={isSwitchChartsActive}
                         className={`pb-3 text-sm font-semibold transition-all relative ${
                             isSwitchChartsActive
                                 ? "text-zinc-900 font-bold"
-                                : "text-zinc-400 hover:text-zinc-600"
+                                : "text-zinc-600 hover:text-zinc-900"
                         }`}
                     >
                         Details
@@ -242,10 +254,10 @@ export default function Page() {
                 </div>
                 <div className="mb-2 flex flex-wrap items-center gap-3">
                     <div>
-                        <span className="text-xs text-zinc-500">
-                            Analytics range <span className="font-medium text-zinc-800">{rangeLabel}</span>
+                        <span className="text-xs text-zinc-600">
+                            Analytics range <span className="font-medium text-zinc-900">{rangeLabel}</span>
                         </span>
-                        <p className="text-[11px] text-zinc-400">Applies to the analytics below only.</p>
+                        <p className="text-xs text-zinc-500">Applies to the analytics below only.</p>
                     </div>
                     <div className="flex items-center rounded-lg border border-zinc-200 bg-white p-0.5" role="group" aria-label="Statistics period">
                         {RANGE_OPTIONS.map((option) => (
@@ -257,7 +269,7 @@ export default function Page() {
                                 className={`min-w-9 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 ${
                                     range === option.value
                                         ? "bg-zinc-900 text-white"
-                                        : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+                                        : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
                                 }`}
                             >
                                 {option.label}
@@ -273,6 +285,7 @@ export default function Page() {
                     end={endValue}
                     oterData={otherDataPageTwo}
                     closedTradeCount={closedTradeCount}
+                    scopeLabel={rangeLabel}
                 />
             ) : (
                 <StatsGridPageOne

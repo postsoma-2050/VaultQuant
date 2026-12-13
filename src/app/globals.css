@@ -28,7 +28,7 @@
 }
 
 body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: var(--main), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     color: #18181b;
     font-size: 14px;
     -webkit-font-smoothing: antialiased;
@@ -44,10 +44,9 @@ body {
     color: transparent;
 }
 
-mark {
+.landing-mark {
     border-radius: 0.8em 0.3em;
     background: transparent;
-    /* background-color: rgb(225, 103, 65, 0.8); */
     background-image: linear-gradient(to right,
             rgb(253, 90, 36, 0.6),
             rgb(253, 90, 36, 0.8),
@@ -70,7 +69,7 @@ mark {
     }
 }
 
-mark::after {
+.landing-mark::after {
     content: "Free";
     opacity: 0;
 }
@@ -292,8 +291,8 @@ mark::after {
     }
 }
 
-/* Workspace controls share one focus treatment and preserve usable scroll areas. */
-.vaultquant-workspace :is(button, a, input, select, [tabindex]):focus-visible {
+/* Interactive controls share one focus treatment across pages and Radix Portals. */
+:is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
     outline: 2px solid #52525b;
     outline-offset: 3px;
 }
@@ -312,12 +311,12 @@ mark::after {
 .report-icon-button:disabled { opacity: 0.5; cursor: wait; }
 .reports-page { container-type: inline-size; }
 .report-scroll-hint { display: none; }
-@container (max-width: 1039px) {
+@container (max-width: 1090px) {
     .report-scroll-hint { display: flex; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .vaultquant-workspace *, .vaultquant-workspace *::before, .vaultquant-workspace *::after {
+    *, *::before, *::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;

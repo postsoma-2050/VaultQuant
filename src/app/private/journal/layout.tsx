@@ -13,7 +13,7 @@ export default async function JournalLayout({
         <JournalDraftProvider>
             <div className="flex h-full min-h-0 min-w-0">
             <JournalSidebar dates={dates} />
-            <div className="min-w-0 flex-1 bg-white">
+            <div className="min-w-0 min-h-0 flex-1 bg-white">
                 {children}
             </div>
             </div>

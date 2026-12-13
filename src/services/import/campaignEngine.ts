@@ -86,6 +86,19 @@ export function clusterTransactionsIntoCampaigns(
                     activeCampaign.vwapPrice = newVwap;
                     activeCampaign.totalFees += tx.fee || 0;
 
+                    activeCampaign.closeEvents.push({
+                        id: `evt-${activeCampaign.id}-add-${tx.id}`,
+                        date: tx.date,
+                        time: tx.time,
+                        quantityChange: remainingTxQty,
+                        price: tx.price,
+                        quantitySold: 0,
+                        sellPrice: 0,
+                        result: 0,
+                        eventType: "add",
+                        notes: tx.notes,
+                    });
+
                     if (tx.notes) {
                         activeCampaign.notes.push(tx.notes);
                     }
@@ -114,6 +127,8 @@ export function clusterTransactionsIntoCampaigns(
                         result: Number(pnl.toFixed(2)),
                         quantityChange: -closedQty,
                         price: tx.price,
+                        eventType: closedQty >= activeCampaign.currentQty ? "close" : "reduce",
+                        notes: tx.notes,
                     };
 
                     activeCampaign.closeEvents.push(closeEvent);
@@ -186,6 +201,7 @@ export function clusterTransactionsIntoCampaigns(
                 totalCost: totalCost.toFixed(2),
                 rating: 0,
                 strategyId: activeCampaign.strategyId || null,
+                closeEvents: activeCampaign.closeEvents,
                 notes: activeCampaign.notes.length > 0 ? activeCampaign.notes.join("\n") : undefined,
                 openOtherDetails: {
                     initialQty: activeCampaign.initialQty.toString(),

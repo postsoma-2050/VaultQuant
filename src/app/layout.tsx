@@ -26,7 +26,7 @@ export default function RootLayout({
     children: React.ReactNode;
 }>) {
     return (
-        <html lang="en" suppressHydrationWarning>
+        <html lang="en" className={mainFont.variable} suppressHydrationWarning>
             <body className={`${mainFont.className} antialiased`}>
                 <ReduxProvider>
                     {children}

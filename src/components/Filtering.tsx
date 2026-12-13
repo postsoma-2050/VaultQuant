@@ -24,6 +24,7 @@ import { DatePickerWithRange } from "./history/DatePicker";
 import { DateRange } from "react-day-picker";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 import { filterTradesBySymbolsAndDate } from "@/features/history/sortTrades";
+import { aggregateOpenPositions } from "@/features/positions/aggregatePositions";
 
 export default function Filtering({
     isStatisticsPage,
@@ -51,18 +52,33 @@ export default function Filtering({
         )].sort();
     }, [trades]);
 
+    const effectiveSelectedSymbols = useMemo(() => {
+        if (selectedSymbols === null) return null;
+        const available = new Set(allSymbols);
+        return selectedSymbols.filter((s) => available.has(s));
+    }, [selectedSymbols, allSymbols]);
+
     const filteredTrades = useMemo(
         () => filterTradesBySymbolsAndDate({
             trades: trades ?? [],
-            selectedSymbols,
+            selectedSymbols: effectiveSelectedSymbols,
             dateRange,
         }),
-        [trades, selectedSymbols, dateRange]
+        [trades, effectiveSelectedSymbols, dateRange]
     );
 
     useEffect(() => {
         dispatch(setFilteredTrades(filteredTrades));
     }, [filteredTrades, dispatch]);
+
+    const openFilteredCount = useMemo(
+        () => aggregateOpenPositions(filteredTrades).length,
+        [filteredTrades]
+    );
+    const closedFilteredCount = useMemo(
+        () => filteredTrades.filter((t) => Boolean(t.closeDate && t.closeDate !== "")).length,
+        [filteredTrades]
+    );
 
     const handleToggleSymbol = (symbol: string, checked: boolean) => {
         setSelectedSymbols((current) => {
@@ -83,6 +99,7 @@ export default function Filtering({
 
     const handleResetAllFilters = () => {
         setDateRange(null);
+        setSearchQuery("");
         dispatch(setSortBy(undefined));
         dispatch(setTimeframe("allHistory"));
         setSelectedSymbols(null);
@@ -93,11 +110,11 @@ export default function Filtering({
     > = (value) => {
         setDateRange((current) => {
             const range = typeof value === "function" ? value(current) : value;
+            if (range?.from) {
+                dispatch(setTimeframe("allHistory"));
+            }
             return range;
         });
-        if (typeof value !== "function" && value?.from && value?.to) {
-            dispatch(setTimeframe("allHistory"));
-        }
     };
 
     const handleTimeframeChange = (value: string) => {
@@ -107,7 +124,7 @@ export default function Filtering({
 
     // Calculate Popover Trigger display label
     const triggerLabel = useMemo(() => {
-        const selectedCount = selectedSymbols?.length ?? allSymbols.length;
+        const selectedCount = effectiveSelectedSymbols?.length ?? allSymbols.length;
         const totalCount = allSymbols.length;
 
         if (totalCount === 0 || selectedCount === totalCount) {
@@ -117,13 +134,13 @@ export default function Filtering({
             return "No Symbols";
         }
         if (selectedCount === 1) {
-            return selectedSymbols?.[0] ?? "All Symbols";
+            return effectiveSelectedSymbols?.[0] ?? "All Symbols";
         }
         if (selectedCount === 2) {
-            return selectedSymbols?.slice(0, 2).join(", ") ?? "All Symbols";
+            return effectiveSelectedSymbols?.slice(0, 2).join(", ") ?? "All Symbols";
         }
-        return `${selectedSymbols?.slice(0, 2).join(", ")} +${selectedCount - 2}`;
-    }, [selectedSymbols, allSymbols]);
+        return `${effectiveSelectedSymbols?.slice(0, 2).join(", ")} +${selectedCount - 2}`;
+    }, [effectiveSelectedSymbols, allSymbols]);
 
     const filteredSymbols = useMemo(() => {
         const query = searchQuery.trim().toLowerCase();
@@ -153,25 +170,26 @@ export default function Filtering({
                     <PopoverContent className="w-64 p-3 flex flex-col gap-2 bg-white border border-zinc-200 text-zinc-800 shadow-md" align="start">
                         <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
                             <span className="text-xs font-semibold text-zinc-500">Symbols</span>
-                            <div className="flex gap-2">
+                            <div className="flex items-center gap-1.5">
                                 <button
                                     type="button"
                                     onClick={handleSelectAll}
-                                    className="text-xs text-zinc-600 hover:text-zinc-900 font-medium transition-colors"
+                                    className="inline-flex min-h-6 items-center rounded px-1.5 text-xs font-medium text-zinc-700 transition-colors hover:text-zinc-900"
                                 >
                                     All
                                 </button>
-                                <span className="text-zinc-300 text-xs">|</span>
+                                <span aria-hidden="true" className="text-xs text-zinc-500">|</span>
                                 <button
                                     type="button"
                                     onClick={handleClearAll}
-                                    className="text-xs text-zinc-500 hover:text-rose-600 font-medium transition-colors"
+                                    className="inline-flex min-h-6 items-center rounded px-1.5 text-xs font-medium text-zinc-700 transition-colors hover:text-rose-700"
                                 >
-                                    Clear
+                                    Deselect all
                                 </button>
                             </div>
                         </div>
                         <Input
+                            aria-label="Search symbols"
                             placeholder="Search symbol..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
@@ -187,7 +205,8 @@ export default function Filtering({
                                         className="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-zinc-50 cursor-pointer text-[13px] text-zinc-700 font-medium transition-colors"
                                     >
                                         <Checkbox
-                                            checked={selectedSymbols === null || selectedSymbols.includes(symbol)}
+                                            aria-label={`Include ${symbol}`}
+                                            checked={effectiveSelectedSymbols === null || effectiveSelectedSymbols.includes(symbol)}
                                             onCheckedChange={(checked) => handleToggleSymbol(symbol, !!checked)}
                                         />
                                         <span className="truncate">{symbol}</span>
@@ -203,14 +222,22 @@ export default function Filtering({
                         {/* Open / Closed tab toggle */}
                         <Tabs
                             value={activeTab === "openTrades" ? "open-trades" : "close-trades"}
-                            onValueChange={(value) =>
-                                dispatch(setActiveTab(value === "open-trades" ? "openTrades" : "closedTrades"))
-                            }
+                            onValueChange={(value) => {
+                                const nextTab = value === "open-trades" ? "openTrades" : "closedTrades";
+                                dispatch(setActiveTab(nextTab));
+                                if (nextTab === "openTrades" && (sortBy === "closeDate" || sortBy === "result")) {
+                                    dispatch(setSortBy(undefined));
+                                }
+                            }}
                             className="h-8"
                         >
-                            <TabsList className="grid w-[136px] grid-cols-2 h-8 bg-zinc-100 border border-zinc-200 p-0.5 rounded-md">
-                                <TabsTrigger value="open-trades" className="text-[13px] h-7 py-0 font-medium data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs">Open</TabsTrigger>
-                                <TabsTrigger value="close-trades" className="text-[13px] h-7 py-0 font-medium data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs">Closed</TabsTrigger>
+                            <TabsList className="grid w-auto min-w-[158px] grid-cols-2 h-8 bg-zinc-100 border border-zinc-200 p-0.5 rounded-md">
+                                <TabsTrigger value="open-trades" className="text-[13px] text-zinc-600 h-7 py-0 px-2.5 font-medium data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs">
+                                    Open ({openFilteredCount})
+                                </TabsTrigger>
+                                <TabsTrigger value="close-trades" className="text-[13px] text-zinc-600 h-7 py-0 px-2.5 font-medium data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs">
+                                    Closed ({closedFilteredCount})
+                                </TabsTrigger>
                             </TabsList>
                         </Tabs>
 
@@ -222,29 +249,34 @@ export default function Filtering({
 
                         {/* Sort */}
                         <Select
-                            value={sortBy || ""}
-                            onValueChange={(value) => dispatch(setSortBy(value || undefined))}
+                            value={sortBy || "default"}
+                            onValueChange={(value) => dispatch(setSortBy(value === "default" ? undefined : value))}
                         >
-                            <SelectTrigger className="w-[124px] h-8 text-[13px] bg-white border-zinc-200 text-zinc-700 shadow-xs focus:ring-zinc-400">
+                            <SelectTrigger aria-label="Sort trades" className="w-[132px] h-8 text-[13px] bg-white border-zinc-200 text-zinc-700 shadow-xs focus:ring-zinc-400">
                                 <SelectValue placeholder="Sort by" />
                             </SelectTrigger>
                             <SelectContent className="bg-white border-zinc-200 text-zinc-800">
                                 <SelectGroup>
+                                    <SelectItem value="default">Default order</SelectItem>
                                     <SelectItem value="symbolName">Symbol</SelectItem>
                                     <SelectItem value="positionType">Type</SelectItem>
-                                    <SelectItem value="closeDate">Close date</SelectItem>
                                     <SelectItem value="openDate">Open date</SelectItem>
-                                    <SelectItem value="result">Result</SelectItem>
+                                    {activeTab !== "openTrades" && (
+                                        <>
+                                            <SelectItem value="closeDate">Close date</SelectItem>
+                                            <SelectItem value="result">Result</SelectItem>
+                                        </>
+                                    )}
                                 </SelectGroup>
                             </SelectContent>
                         </Select>
 
                         {/* Period */}
                         <Select
-                            value={dateRange?.from ? "custom" : timeframe}
+                            value={dateRange?.from ? "custom" : (timeframe || "allHistory")}
                             onValueChange={handleTimeframeChange}
                         >
-                            <SelectTrigger className="w-[124px] h-8 text-[13px] bg-white border-zinc-200 text-zinc-700 shadow-xs focus:ring-zinc-400">
+                            <SelectTrigger aria-label="Filter by period" className="w-[128px] h-8 text-[13px] bg-white border-zinc-200 text-zinc-700 shadow-xs focus:ring-zinc-400">
                                 <SelectValue placeholder="All history" />
                             </SelectTrigger>
                             <SelectContent className="bg-white border-zinc-200 text-zinc-800">

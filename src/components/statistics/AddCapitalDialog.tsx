@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
     Dialog,
     DialogTrigger,
@@ -11,6 +11,7 @@ import {
     DialogDescription,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { Label } from "../ui/label";
 import { CustomButton } from "../CustomButton";
 import { CirclePlus } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -19,7 +20,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { addCapitalOrUpdate } from "@/server/actions/user";
 import { toast } from "sonner";
-import { useAppDispatch } from "@/redux/store";
+import { useAppDispatch, useAppSelector } from "@/redux/store";
 import { changeLocalCapital } from "@/redux/slices/statisticsSlice";
 
 interface AddCapitalDialogProps {
@@ -27,39 +28,50 @@ interface AddCapitalDialogProps {
 }
 
 export default function AddCapitalDialog({ trigger }: AddCapitalDialogProps) {
-    const [capital, setCapital] = useState("");
     const [open, setOpen] = useState(false);
 
     const dispatch = useAppDispatch();
+    const existingCapital = useAppSelector((state) => state.statistics?.capital);
 
     const {
         register,
         handleSubmit,
-        formState: { errors },
+        setValue,
+        formState: { errors, isSubmitting },
     } = useForm<z.infer<typeof addCapitalFormSchema>>({
         resolver: zodResolver(addCapitalFormSchema),
         defaultValues: {
-            capital: "",
+            capital: existingCapital ?? "",
         },
     });
 
+    useEffect(() => {
+        if (open && existingCapital !== undefined) {
+            setValue("capital", existingCapital);
+        }
+    }, [open, existingCapital, setValue]);
+
     const onSubmit = async ({ capital }: { capital: string }) => {
-        const data = await addCapitalOrUpdate(capital);
-        if (data?.error) {
-            toast.error("An error occurred. Please try again.");
-        } else {
+        try {
+            const data = await addCapitalOrUpdate(capital);
+            if (data?.error) {
+                toast.error("An error occurred. Please try again.");
+                return;
+            }
             toast.success("Starting capital updated successfully.");
             dispatch(changeLocalCapital(capital));
             setOpen(false);
+        } catch {
+            toast.error("An error occurred. Please try again.");
         }
     };
     return (
-        <Dialog open={open} onOpenChange={(open) => setOpen(open)}>
+        <Dialog open={open} onOpenChange={(nextOpen) => setOpen(nextOpen)}>
             <DialogTrigger asChild>
                 {trigger || (
                     <CustomButton isBlack={false}>
                         <div className="flex items-center gap-2">
-                            <CirclePlus size={16} />
+                            <CirclePlus size={16} aria-hidden="true" />
                             Set Starting Capital
                         </div>
                     </CustomButton>
@@ -76,23 +88,32 @@ export default function AddCapitalDialog({ trigger }: AddCapitalDialogProps) {
                         </DialogDescription>
                     </DialogHeader>
                     <div className="flex flex-col gap-2 py-4">
+                        <Label htmlFor="capital" className="text-xs font-medium text-zinc-700">
+                            Starting capital (USD)
+                        </Label>
+                        <Input
+                            id="capital"
+                            {...register("capital")}
+                            className="font-mono tabular-nums"
+                            placeholder="Enter starting capital (e.g. 10000)"
+                        />
                         {errors.capital && (
-                            <span className="text-[.75rem] text-red-500 mb-1">
+                            <span className="text-xs text-rose-700">
                                 {errors.capital.message}
                             </span>
                         )}
-                        <Input
-                            id="capital"
-                            value={capital}
-                            {...register("capital")}
-                            onChange={(e) => setCapital(e.target.value)}
-                            className="col-span-3"
-                            placeholder="Enter starting capital (e.g. 10000)"
-                        />
                     </div>
-                    <DialogFooter>
-                        <CustomButton isBlack type="submit" className="w-full">
-                            Save changes
+                    <DialogFooter className="gap-2 sm:gap-2">
+                        <CustomButton
+                            isBlack={false}
+                            type="button"
+                            onClick={() => setOpen(false)}
+                            disabled={isSubmitting}
+                        >
+                            Cancel
+                        </CustomButton>
+                        <CustomButton isBlack type="submit" disabled={isSubmitting}>
+                            {isSubmitting ? "Saving..." : "Save changes"}
                         </CustomButton>
                     </DialogFooter>
                 </form>

@@ -1,4 +1,25 @@
 export const fakeDataChartTwo = {
+    performance: {
+        gains: 1500, losses: -400, net: 1100,
+        instruments: [
+            { symbol: "BTC-USD", gains: 1500, losses: -100, net: 1400, count: 2 },
+            { symbol: "AAPL", gains: 0, losses: -300, net: -300, count: 1 },
+        ],
+        exits: [
+            { id: "sample-1", symbol: "BTC-USD", date: "2024-11-04", pnl: 1500 },
+            { id: "sample-2", symbol: "AAPL", date: "2024-11-05", pnl: -300 },
+            { id: "sample-3", symbol: "BTC-USD", date: "2024-11-06", pnl: -100 },
+        ],
+        weekdays: [
+            { day: "Sun", gains: 0, losses: 0, net: 0, count: 0 },
+            { day: "Mon", gains: 1500, losses: 0, net: 1500, count: 1 },
+            { day: "Tue", gains: 0, losses: -300, net: -300, count: 1 },
+            { day: "Wed", gains: 0, losses: -100, net: -100, count: 1 },
+            { day: "Thu", gains: 0, losses: 0, net: 0, count: 0 },
+            { day: "Fri", gains: 0, losses: 0, net: 0, count: 0 },
+            { day: "Sat", gains: 0, losses: 0, net: 0, count: 0 },
+        ],
+    },
     chartOne: {
         capitalChanges: [300, 330, 320, 325, 350, 370],
         dateLabels: [

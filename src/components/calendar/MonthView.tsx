@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import dayjs from "dayjs";
 import Link from "next/link";
 import { FileText, Plus, ArrowLeft, ArrowUpRight } from "lucide-react";
@@ -14,6 +14,7 @@ import { TradeList } from "./TradeList";
 import { Trades } from "@/types";
 import { getClosedTradesForDay, getOpenTradesForDay } from "@/features/calendar/getClosedTradesForDay";
 import { getJournalDates } from "@/server/actions/journal";
+import { isActiveOpenTrade } from "@/features/positions/aggregatePositions";
 
 interface DayTradeDrawerProps {
     day: dayjs.Dayjs;
@@ -34,7 +35,8 @@ function DayTradeDrawer({
     hasJournalEntry,
     onClose,
 }: DayTradeDrawerProps) {
-    const [viewMode, setViewMode] = useState<"review" | "add-trade">("review");
+    const [viewMode, setViewMode] = useState<"review" | "add-trade" | "edit-trade">("review");
+    const [selectedTrade, setSelectedTrade] = useState<Trades | null>(null);
 
     const closedTrades = useMemo(
         () => getClosedTradesForDay(allTrades, dayKey),
@@ -44,59 +46,71 @@ function DayTradeDrawer({
         () => getOpenTradesForDay(allTrades, dayKey),
         [allTrades, dayKey]
     );
+    const openListTitle = openTrades.every((item) => isActiveOpenTrade(item.originalTrade))
+        ? "Opened Positions"
+        : "Day Entries & Opened Positions";
 
-    if (viewMode === "add-trade") {
+    if (viewMode === "add-trade" || (viewMode === "edit-trade" && selectedTrade)) {
+        const isEditing = viewMode === "edit-trade" && Boolean(selectedTrade);
         return (
             <div className="flex flex-col h-full">
-                <div className="flex items-center gap-2 p-4 border-b border-slate-200 bg-slate-50">
+                <div className="flex items-center gap-2 p-4 pr-10 border-b border-zinc-200 bg-zinc-50">
                     <button
                         type="button"
-                        onClick={() => setViewMode("review")}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-colors"
+                        onClick={() => {
+                            setSelectedTrade(null);
+                            setViewMode("review");
+                        }}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-700 hover:text-zinc-900 px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 transition-colors"
                     >
-                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                         Back to Day Review
                     </button>
-                    <span className="text-xs text-slate-400">|</span>
-                    <span className="text-xs font-medium text-slate-700">
+                    <span aria-hidden="true" className="text-xs text-zinc-500">|</span>
+                    <span className="text-xs font-medium text-zinc-700">
                         {day.format("MMMM D, YYYY")}
                     </span>
                 </div>
-                <div className="flex-1 overflow-y-auto p-4">
-                    <TradeDialog day={day} onRequestClose={onClose} />
+                <div className="flex-1 min-h-0 overflow-y-auto p-4">
+                    <TradeDialog
+                        editMode={isEditing}
+                        existingTrade={isEditing ? selectedTrade! : undefined}
+                        day={day}
+                        onRequestClose={onClose}
+                    />
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="flex flex-col h-full divide-y divide-slate-100 overflow-y-auto">
+        <div className="flex flex-col h-full divide-y divide-zinc-200 overflow-y-auto">
             {/* Header */}
             <div className="p-5 bg-white space-y-3">
-                <div className="flex items-start justify-between">
+                <div className="flex items-start justify-between gap-3 pr-8">
                     <div>
-                        <SheetTitle className="text-base font-bold text-slate-900">
+                        <SheetTitle className="text-base font-bold text-zinc-900">
                             {day.format("dddd, MMMM D, YYYY")}
                         </SheetTitle>
-                        <SheetDescription className="text-xs text-slate-500 mt-0.5">
+                        <SheetDescription className="text-xs text-zinc-500 mt-0.5">
                             Daily Trading Execution & Position Review
                         </SheetDescription>
                     </div>
                     <button
                         type="button"
                         onClick={() => setViewMode("add-trade")}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition-colors shadow-2xs"
+                        className="shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition-colors"
                     >
-                        <Plus className="w-3.5 h-3.5" />
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                         Add Trade
                     </button>
                 </div>
 
                 {/* Day Summary KPI Cards */}
                 <div className="grid grid-cols-3 gap-2.5 pt-1">
-                    <div className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
-                            Realized P&L
+                    <div className="p-3 rounded-lg border border-zinc-200 bg-zinc-50/70">
+                        <span className="text-xs font-medium text-zinc-500 block">
+                            Realized P&amp;L
                         </span>
                         <p
                             className={`text-base font-bold font-mono tabular-nums mt-0.5 ${
@@ -104,11 +118,11 @@ function DayTradeDrawer({
                                     ? "text-emerald-700"
                                     : netPnL !== undefined && netPnL < 0
                                     ? "text-rose-700"
-                                    : "text-slate-600"
+                                    : "text-zinc-700"
                             }`}
                         >
                             {netPnL !== undefined
-                                ? (netPnL >= 0 ? "+$" : "-$") +
+                                ? (netPnL > 0 ? "+$" : netPnL < 0 ? "-$" : "$") +
                                   Math.abs(netPnL).toLocaleString("en-US", {
                                       minimumFractionDigits: 2,
                                       maximumFractionDigits: 2,
@@ -117,20 +131,20 @@ function DayTradeDrawer({
                         </p>
                     </div>
 
-                    <div className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
-                            Closed Events
+                    <div className="p-3 rounded-lg border border-zinc-200 bg-zinc-50/70">
+                        <span className="text-xs font-medium text-zinc-500 block">
+                            Events
                         </span>
-                        <p className="text-base font-bold font-mono text-slate-800 tabular-nums mt-0.5">
+                        <p className="text-base font-bold font-mono text-zinc-800 tabular-nums mt-0.5">
                             {closedTrades.length}
                         </p>
                     </div>
 
-                    <div className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                    <div className="p-3 rounded-lg border border-zinc-200 bg-zinc-50/70">
+                        <span className="text-xs font-medium text-zinc-500 block">
                             Open Lots
                         </span>
-                        <p className="text-base font-bold font-mono text-slate-800 tabular-nums mt-0.5">
+                        <p className="text-base font-bold font-mono text-zinc-800 tabular-nums mt-0.5">
                             {openTradesCount}
                         </p>
                     </div>
@@ -140,42 +154,51 @@ function DayTradeDrawer({
                 <div className="pt-1">
                     <Link
                         href={`/private/journal/${day.format("YYYY/MM/DD")}`}
-                        className="flex items-center justify-between p-2.5 rounded-xl border border-amber-200/80 bg-amber-50/60 hover:bg-amber-100/80 text-amber-900 transition-colors text-xs font-medium group"
+                        onClick={onClose}
+                        className="flex items-center justify-between p-2.5 rounded-lg border border-amber-200/80 bg-amber-50/60 hover:bg-amber-100/80 text-amber-900 transition-colors text-xs font-medium group"
                     >
                         <div className="flex items-center gap-2">
-                            <FileText className="w-4 h-4 text-amber-700 shrink-0" />
+                            <FileText className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
                             <span>
                                 {hasJournalEntry
                                     ? "Review Trading Journal for this Day"
                                     : "Write Trading Journal for this Day"}
                             </span>
                         </div>
-                        <ArrowUpRight className="w-3.5 h-3.5 text-amber-600 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                        <ArrowUpRight className="w-3.5 h-3.5 text-amber-700 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" aria-hidden="true" />
                     </Link>
                 </div>
             </div>
 
             {/* Trades Lists */}
-            <div className="p-5 space-y-4 bg-slate-50/40 flex-1">
+            <div className="p-5 space-y-4 bg-zinc-50/50 flex-1">
                 {closedTrades.length > 0 && (
                     <TradeList
                         displayItems={closedTrades}
                         title="Closed Trades & Adjustments"
                         type="closed"
+                        onSelectTrade={(trade) => {
+                            setSelectedTrade(trade);
+                            setViewMode("edit-trade");
+                        }}
                     />
                 )}
 
                 {openTrades.length > 0 && (
                     <TradeList
                         displayItems={openTrades}
-                        title="Opened Positions"
+                        title={openListTitle}
                         type="open"
+                        onSelectTrade={(trade) => {
+                            setSelectedTrade(trade);
+                            setViewMode("edit-trade");
+                        }}
                     />
                 )}
 
                 {closedTrades.length === 0 && openTrades.length === 0 && (
-                    <div className="p-8 text-center border border-dashed border-slate-200 rounded-xl bg-white">
-                        <p className="text-xs text-slate-500 font-medium">
+                    <div className="p-8 text-center border border-dashed border-zinc-200 rounded-lg bg-white">
+                        <p className="text-xs text-zinc-500 font-medium">
                             No recorded executions on this date.
                         </p>
                     </div>
@@ -217,10 +240,25 @@ export default function MonthView() {
 
     const currentMonth = getMonth(month, year);
     const dispatch = useAppDispatch();
+    const isDialogOpenRef = useRef(isDialogOpen);
+    isDialogOpenRef.current = isDialogOpen;
+
+    // Close any open day drawers on unmount so returning to Calendar restores a clean workspace
+    useEffect(() => {
+        return () => {
+            Object.entries(isDialogOpenRef.current).forEach(([key, open]) => {
+                if (open) {
+                    dispatch(setIsDialogOpen({ key, value: false }));
+                }
+            });
+        };
+    }, [dispatch]);
 
     const toggleDialog = (dayKey: string, open: boolean) => {
         dispatch(setIsDialogOpen({ key: dayKey, value: open }));
     };
+
+    const todayKey = dayjs().format("DD-MM-YYYY");
 
     return (
         <div
@@ -239,19 +277,15 @@ export default function MonthView() {
                         const netPnL = trades[dayKey];
                         const hasClosedTrades = netPnL !== undefined;
 
-                        const openTradesCount = allTrades.filter(
-                            (trade) =>
-                                (!trade.closeDate || trade.closeDate === "") &&
-                                dayjs(trade.openDate).format("DD-MM-YYYY") === dayKey
-                        ).length;
+                        const closedEventsCount = getClosedTradesForDay(allTrades, dayKey).length;
+                        const openTradesCount = getOpenTradesForDay(allTrades, dayKey).length;
 
                         const hasAnyTrade =
-                            hasTradeDetails || hasClosedTrades || openTradesCount > 0;
-                        const isToday =
-                            day.format("DD-MM-YY") === dayjs().format("DD-MM-YY");
+                            hasTradeDetails || hasClosedTrades || closedEventsCount > 0 || openTradesCount > 0;
+                        const isToday = dayKey === todayKey;
 
                         // Heatmap cell background
-                        let cellBg = "bg-white hover:bg-slate-50/80";
+                        let cellBg = "bg-white hover:bg-zinc-50/90";
                         if (hasClosedTrades && netPnL > 0) {
                             cellBg =
                                 "bg-emerald-50/60 hover:bg-emerald-100/70 border-emerald-200/50";
@@ -259,8 +293,8 @@ export default function MonthView() {
                             cellBg =
                                 "bg-rose-50/60 hover:bg-rose-100/70 border-rose-200/50";
                         } else if (hasClosedTrades && netPnL === 0) {
-                            cellBg = "bg-slate-50 hover:bg-slate-100";
-                        } else if (openTradesCount > 0) {
+                            cellBg = "bg-zinc-50 hover:bg-zinc-100";
+                        } else if (openTradesCount > 0 || closedEventsCount > 0) {
                             cellBg = "bg-sky-50/40 hover:bg-sky-100/60";
                         }
 
@@ -282,7 +316,7 @@ export default function MonthView() {
                                         {/* Top Row: Weekday Header (Row 0 only) & Day Number & Status Badges */}
                                         <div className={`w-full ${hasJournalEntry ? "pr-7" : ""}`}>
                                             {i === 0 && (
-                                                <p className="mb-1 text-[10px] font-medium text-zinc-400">
+                                                <p className="mb-1 text-xs font-medium text-zinc-600">
                                                     {day.format("ddd")}
                                                 </p>
                                             )}
@@ -291,7 +325,7 @@ export default function MonthView() {
                                                 <div
                                                     className={`${
                                                         isToday
-                                                            ? "w-6 h-6 rounded-full bg-amber-500 text-white font-bold text-xs flex items-center justify-center shadow-xs"
+                                                            ? "w-6 h-6 rounded-full bg-amber-700 text-white font-bold text-xs flex items-center justify-center shadow-xs"
                                                         : "text-xs font-semibold text-zinc-700"
                                                     }`}
                                                 >
@@ -303,7 +337,7 @@ export default function MonthView() {
                                                 <div className="flex items-center gap-1">
                                                     {openTradesCount > 0 && (
                                                         <span
-                                                            className="rounded border border-sky-200/60 bg-sky-100/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-sky-700"
+                                                            className="rounded border border-sky-200/80 bg-sky-100/90 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-sky-800"
                                                         >
                                                             {openTradesCount}
                                                         </span>
@@ -316,16 +350,16 @@ export default function MonthView() {
                                         <div className="mt-auto pt-2">
                                             {hasClosedTrades ? (
                                                 <div className="min-w-0">
-                                                    <p
+                                                        <p
                                                         className={`truncate font-mono text-sm font-bold tabular-nums tracking-tight ${
                                                             netPnL > 0
                                                                 ? "text-emerald-700"
                                                                 : netPnL < 0
                                                                 ? "text-rose-700"
-                                                                : "text-slate-600"
+                                                                : "text-zinc-600"
                                                         }`}
                                                     >
-                                                        {netPnL >= 0 ? "+$" : "-$"}
+                                                        {netPnL > 0 ? "+$" : netPnL < 0 ? "-$" : "$"}
                                                         {Math.abs(netPnL).toLocaleString(
                                                             "en-US",
                                                             {
@@ -334,21 +368,28 @@ export default function MonthView() {
                                                             }
                                                         )}
                                                     </p>
-                                                    <span className="block text-[10px] font-medium text-zinc-400">
-                                                        Closed P&L
+                                                    <span className="block text-xs font-medium text-zinc-600">
+                                                        Closed P&amp;L
                                                     </span>
                                                 </div>
                                             ) : openTradesCount > 0 ? (
                                                 <div className="text-left">
-                                                    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-sky-700">
-                                                        <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                                                    <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-sky-800">
+                                                        <span className="h-1.5 w-1.5 rounded-full bg-sky-600" aria-hidden="true" />
                                                         Open lot
+                                                    </span>
+                                                </div>
+                                            ) : closedEventsCount > 0 ? (
+                                                <div className="text-left">
+                                                    <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-sky-800">
+                                                        <span className="h-1.5 w-1.5 rounded-full bg-sky-600" aria-hidden="true" />
+                                                        {closedEventsCount} {closedEventsCount === 1 ? "event" : "events"}
                                                     </span>
                                                 </div>
                                             ) : (
                                                 <div className="h-5 flex items-center justify-end opacity-0 group-hover:opacity-100 transition-opacity">
-                                                    <span className="inline-flex items-center gap-1 rounded bg-zinc-100/90 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500">
-                                                        <Plus className="w-3 h-3" /> Add
+                                                    <span className="inline-flex items-center gap-1 rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-medium text-zinc-700">
+                                                        <Plus className="w-3 h-3" aria-hidden="true" /> Add
                                                     </span>
                                                 </div>
                                             )}
@@ -360,11 +401,11 @@ export default function MonthView() {
                                         <Link
                                             href={`/private/journal/${day.format("YYYY/MM/DD")}`}
                                             aria-label={`Open journal entry for ${day.format("MMMM D, YYYY")}`}
-                                            className={`absolute right-2 z-10 rounded p-1 text-amber-800 shadow-2xs transition-colors hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+                                            className={`absolute right-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded text-amber-800 transition-colors hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                                                 i === 0 ? "top-7" : "top-2"
                                             }`}
                                         >
-                                            <FileText className="h-3 w-3" aria-hidden="true" />
+                                            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                                         </Link>
                                     )}
                                 </div>
@@ -383,13 +424,32 @@ export default function MonthView() {
                                             }
                                         />
                                     ) : (
-                                        <div className="p-6 h-full overflow-y-auto">
-                                            <TradeDialog
-                                                day={day}
-                                                onRequestClose={() =>
-                                                    toggleDialog(dayKey, false)
-                                                }
-                                            />
+                                        <div className="flex flex-col h-full">
+                                            <div className="p-4 pr-10 border-b border-zinc-200 bg-zinc-50">
+                                                <Link
+                                                    href={`/private/journal/${day.format("YYYY/MM/DD")}`}
+                                                    onClick={() => toggleDialog(dayKey, false)}
+                                                    className="flex items-center justify-between p-2.5 rounded-lg border border-amber-200/80 bg-amber-50/70 hover:bg-amber-100/80 text-amber-900 transition-colors text-xs font-medium group"
+                                                >
+                                                    <div className="flex items-center gap-2">
+                                                        <FileText className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                                                        <span>
+                                                            {hasJournalEntry
+                                                                ? "Review Trading Journal for this Day"
+                                                                : "Write Trading Journal for this Day"}
+                                                        </span>
+                                                    </div>
+                                                    <ArrowUpRight className="w-3.5 h-3.5 text-amber-700 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" aria-hidden="true" />
+                                                </Link>
+                                            </div>
+                                            <div className="p-6 flex-1 min-h-0 overflow-y-auto">
+                                                <TradeDialog
+                                                    day={day}
+                                                    onRequestClose={() =>
+                                                        toggleDialog(dayKey, false)
+                                                    }
+                                                />
+                                            </div>
                                         </div>
                                     )}
                                 </SheetContent>

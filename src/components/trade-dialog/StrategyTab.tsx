@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Controller, UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 
@@ -55,30 +56,41 @@ export const StrategyTab = ({
                 </div>
                 
                 {strategies.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-zinc-300 p-3 text-sm text-zinc-500 text-center">
-                        No strategies yet. Create one in the strategies page.
+                    <div className="rounded-md border border-dashed border-zinc-300 p-3 text-sm text-zinc-600 text-center space-y-2">
+                        <p>No strategies yet.</p>
+                        <Link
+                            href="/private/strategies"
+                            className="inline-block text-xs font-semibold text-zinc-900 underline underline-offset-4 hover:text-zinc-700"
+                        >
+                            Create one in Strategies
+                        </Link>
                     </div>
                 ) : (
                     <Controller
-                        name="strategyName"
+                        name="strategyId"
                         control={control}
                         render={({ field }) => (
                             <Select
                                 onValueChange={(value) => {
-                                    field.onChange(value);
-                                    onStrategyChange(value);
+                                    const nextId = value === "none" ? "" : value;
+                                    field.onChange(nextId || null);
+                                    form.setValue("strategyName", strategies.find(s => s.id === nextId)?.strategyName || "");
+                                    onStrategyChange(nextId);
                                 }}
-                                value={selectedStrategy?.strategyName || field.value}
+                                value={selectedStrategy ? selectedStrategy.id : "none"}
                             >
-                                <SelectTrigger className="w-full text-sm">
+                                <SelectTrigger id="strategyName" className="w-full text-sm">
                                     <SelectValue placeholder="Select a strategy" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectGroup>
+                                        <SelectItem value="none">
+                                            None (No Strategy)
+                                        </SelectItem>
                                         {strategies.map((strategy) => (
                                             <SelectItem
                                                 key={strategy.id}
-                                                value={strategy.strategyName}>
+                                                value={strategy.id}>
                                                 {strategy.strategyName}
                                             </SelectItem>
                                         ))}
@@ -87,6 +99,11 @@ export const StrategyTab = ({
                             </Select>
                         )}
                     />
+                )}
+                {errors.strategyId && (
+                    <p className="text-red-500 text-xs mt-1">
+                        {errors.strategyId.message}
+                    </p>
                 )}
                 {errors.strategyName && (
                     <p className="text-red-500 text-xs mt-1">
