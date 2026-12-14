@@ -187,9 +187,9 @@ export const TradeNotesTab = ({ existingTrade, currentNotes, onNotesChange }: Tr
                             id="new-trade-note"
                             value={newNoteText}
                             onChange={(e) => setNewNoteText(e.target.value)}
-                            placeholder="Thesis reasoning, scale in/out, execution speed, post-trade review..."
+                            placeholder="Thesis reasoning, scale in/out, execution speed, post-trade review…"
                             rows={3}
-                            className="w-full text-sm outline-none rounded-md border border-zinc-200 px-3 py-2 resize-none focus:border-zinc-400 transition-colors"
+                            className="w-full text-sm rounded-md border border-zinc-200 px-3 py-2 resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:border-zinc-400 transition-colors"
                         />
                     </div>
                 </div>
@@ -201,7 +201,7 @@ export const TradeNotesTab = ({ existingTrade, currentNotes, onNotesChange }: Tr
                             id="new-note-category"
                             value={newNoteCategory}
                             onChange={(e) => setNewNoteCategory(e.target.value as TradeNote["category"])}
-                            className="text-xs rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-zinc-800 outline-none focus:border-zinc-400 transition-colors"
+                            className="text-xs rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:border-zinc-400 transition-colors"
                         >
                             <option value="general">General</option>
                             <option value="thesis">Thesis</option>
@@ -219,7 +219,7 @@ export const TradeNotesTab = ({ existingTrade, currentNotes, onNotesChange }: Tr
                         className="gap-1.5 bg-zinc-900 text-white hover:bg-zinc-800"
                     >
                         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                        {isSaving ? "Saving..." : "Add Note"}
+                        {isSaving ? "Saving…" : "Add Note"}
                     </Button>
                 </div>
             </div>
@@ -255,7 +255,7 @@ export const TradeNotesTab = ({ existingTrade, currentNotes, onNotesChange }: Tr
                                                     id={`edit-cat-${note.id}`}
                                                     value={editingCategory}
                                                     onChange={(e) => setEditingCategory(e.target.value as TradeNote["category"])}
-                                                    className="text-xs rounded-md border border-zinc-200 bg-white px-2 py-1 text-zinc-800 outline-none focus:border-zinc-400"
+                                                    className="text-xs rounded-md border border-zinc-200 bg-white px-2 py-1 text-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:border-zinc-400"
                                                 >
                                                     <option value="general">General</option>
                                                     <option value="thesis">Thesis</option>
@@ -270,7 +270,7 @@ export const TradeNotesTab = ({ existingTrade, currentNotes, onNotesChange }: Tr
                                                 value={editingText}
                                                 onChange={(e) => setEditingText(e.target.value)}
                                                 rows={3}
-                                                className="w-full text-sm outline-none rounded-md border border-zinc-200 p-2 focus:border-zinc-400"
+                                                className="w-full text-sm rounded-md border border-zinc-200 p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:border-zinc-400"
                                             />
                                             <div className="flex gap-2 justify-end mt-1">
                                                 <Button 
@@ -292,7 +292,7 @@ export const TradeNotesTab = ({ existingTrade, currentNotes, onNotesChange }: Tr
                                                     className="h-8 px-2 bg-zinc-900 text-white hover:bg-zinc-800"
                                                 >
                                                     <Check className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
-                                                    {isSaving ? "Saving..." : "Save"}
+                                                    {isSaving ? "Saving…" : "Save"}
                                                 </Button>
                                             </div>
                                         </div>
@@ -324,7 +324,7 @@ export const TradeNotesTab = ({ existingTrade, currentNotes, onNotesChange }: Tr
                                                                 onClick={() => handleDeleteNote(note.id)}
                                                                 className="px-2 py-0.5 text-xs rounded bg-rose-700 text-white hover:bg-rose-800"
                                                             >
-                                                                {isSaving ? "..." : "Delete"}
+                                                                {isSaving ? "…" : "Delete"}
                                                             </button>
                                                         </div>
                                                     ) : (

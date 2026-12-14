@@ -102,41 +102,43 @@ export const CloseDetailsTab = ({
     const exceedsQuantity = !isLedgerEdit && quantitySoldNum > remainingQty && remainingQty > 0;
 
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col divide-y divide-zinc-200/80">
             {/* Warning message about required fields */}
-            <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900">
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
-                <div className="text-xs">
-                    <p className="font-medium">
-                        {isClosingOpenTrade
-                            ? "To close this active position, provide:"
-                            : "To record a closed trade, provide:"}
-                    </p>
-                    <ul className="mt-1 space-y-0.5 list-disc list-inside text-amber-800">
-                        <li>Close Date</li>
-                        {isClosingOpenTrade && <li>Exit Price (used to compute realized P&amp;L)</li>}
-                        {!isClosingOpenTrade && <li>Result (Profit/Loss)</li>}
-                    </ul>
-                    {hasPartialCloses && !isLedgerEdit && (
-                        <p className="mt-2 text-amber-800">
-                            Remaining position size: <span className="font-mono font-semibold">{remainingQty}</span> units
-                            {avgEntryPrice && avgEntryPrice > 0 ? ` @ $${avgEntryPrice.toLocaleString("en-US", { maximumFractionDigits: 4 })} VWAP` : ""}
+            <div className="pb-4">
+                <div className="flex items-start gap-2 p-3 bg-amber-50/80 border border-amber-200/80 rounded-lg text-amber-900">
+                    <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
+                    <div className="text-xs">
+                        <p className="font-medium">
+                            {isClosingOpenTrade
+                                ? "To close this active position, provide:"
+                                : "To record a closed trade, provide:"}
                         </p>
-                    )}
+                        <ul className="mt-1 space-y-0.5 list-disc list-inside text-amber-800">
+                            <li>Close date</li>
+                            {isClosingOpenTrade && <li>Exit price (used to compute realized P&amp;L)</li>}
+                            {!isClosingOpenTrade && <li>Result (Profit / Loss)</li>}
+                        </ul>
+                        {hasPartialCloses && !isLedgerEdit && (
+                            <p className="mt-2 text-amber-800">
+                                Remaining position size: <span className="font-mono font-semibold tabular-nums">{remainingQty}</span> units
+                                {avgEntryPrice && avgEntryPrice > 0 ? ` @ $${avgEntryPrice.toLocaleString("en-US", { maximumFractionDigits: 4 })} VWAP` : ""}
+                            </p>
+                        )}
+                    </div>
                 </div>
             </div>
 
             {/* Date and Time Section */}
-            <div className="border border-zinc-200 rounded-lg p-4">
-                <h3 className="text-sm font-medium text-zinc-700 mb-3">When did you close?</h3>
-                <div className="flex gap-4">
-                    <div className="flex flex-col flex-1 gap-1">
+            <div className="py-5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-3">When did you close</h3>
+                <div className="grid grid-cols-2 gap-3">
+                    <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between">
-                            <Label htmlFor="close-date" className="text-sm text-zinc-600">
+                            <Label htmlFor="close-date" className="text-xs font-medium text-zinc-700">
                                 Date
                             </Label>
                             {errors.closeDate && (
-                                <span className="text-xs text-red-500">
+                                <span className="text-xs text-rose-700">
                                     {errors.closeDate.message}
                                 </span>
                             )}
@@ -150,17 +152,18 @@ export const CloseDetailsTab = ({
                                         <Button
                                             id="close-date"
                                             type="button"
-                                            variant={"outline"}
-                                            className="justify-start text-left font-normal text-sm">
-                                            <CalendarIcon className="h-4 w-4" aria-hidden="true" />
+                                            variant="outline"
+                                            className="h-9 w-full justify-start text-left font-normal text-sm border-zinc-200 hover:bg-zinc-50"
+                                        >
+                                            <CalendarIcon className="h-4 w-4 text-zinc-500 shrink-0" aria-hidden="true" />
                                             {closeDate ? (
-                                                format(closeDate, "dd MMM yyyy")
+                                                <span className="tabular-nums text-zinc-900">{format(closeDate, "dd MMM yyyy")}</span>
                                             ) : (
-                                                <span className="text-zinc-400">Pick a date</span>
+                                                <span className="text-zinc-500">Pick a date</span>
                                             )}
                                         </Button>
                                     </PopoverTrigger>
-                                    <PopoverContent>
+                                    <PopoverContent align="start">
                                         <Calendar
                                             mode="single"
                                             selected={closeDate}
@@ -193,25 +196,25 @@ export const CloseDetailsTab = ({
                                     setValue("closeDate", "", { shouldDirty: true });
                                     setValue("quantitySold", "", { shouldDirty: true });
                                 }}
-                                className="self-start text-xs text-zinc-500 hover:text-zinc-800 underline mt-1"
+                                className="self-start text-xs text-zinc-500 hover:text-zinc-800 underline mt-0.5"
                             >
                                 Clear close date
                             </button>
                         )}
                     </div>
-                    <div className="flex flex-col flex-1 gap-1">
+                    <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between">
-                            <Label htmlFor="close-time" className="text-sm text-zinc-600">
+                            <Label htmlFor="close-time" className="text-xs font-medium text-zinc-700">
                                 Time
                             </Label>
-                            <span className="text-xs text-zinc-400">
-                                (optional)
+                            <span className="text-xs text-zinc-500">
+                                Optional
                             </span>
                         </div>
                         <Input
                             type="time"
                             id="close-time"
-                            className="w-full text-sm"
+                            className="h-9 w-full text-sm tabular-nums border-zinc-200"
                             {...register("closeTime")}
                         />
                     </div>
@@ -219,79 +222,89 @@ export const CloseDetailsTab = ({
             </div>
 
             {/* Exit Details Section */}
-            <div className="border border-zinc-200 rounded-lg p-4">
-                <h3 className="text-sm font-medium text-zinc-700 mb-3">Exit details</h3>
+            <div className="py-5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-3">Exit details</h3>
                 
                 {/* Sell Price and Quantity Sold */}
-                <div className="flex gap-4 mb-4">
-                    <div className="flex flex-col flex-1 gap-1">
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                    <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between">
-                            <Label htmlFor="sellPrice" className="text-sm text-zinc-600">
+                            <Label htmlFor="sellPrice" className="text-xs font-medium text-zinc-700">
                                 Exit price
                             </Label>
                             {errors.sellPrice && (
-                                <span className="text-xs text-red-500">
+                                <span className="text-xs text-rose-700">
                                     {errors.sellPrice.message}
                                 </span>
                             )}
                         </div>
-                        <Input
-                            type="number"
-                            id="sellPrice"
-                            step="any"
-                            placeholder="0.00"
-                            className="w-full text-sm"
-                            {...register("sellPrice")}
-                        />
+                        <div className="relative">
+                            <span
+                                className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-mono text-zinc-500"
+                                aria-hidden="true"
+                            >
+                                $
+                            </span>
+                            <Input
+                                type="number"
+                                inputMode="decimal"
+                                id="sellPrice"
+                                step="any"
+                                placeholder="0.00"
+                                className="h-9 w-full pl-7 text-sm font-mono tabular-nums border-zinc-200 placeholder:text-zinc-500"
+                                {...register("sellPrice")}
+                            />
+                        </div>
                     </div>
-                    <div className="flex flex-col flex-1 gap-1">
+                    <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between">
-                            <Label htmlFor="quantitySold" className="text-sm text-zinc-600">
+                            <Label htmlFor="quantitySold" className="text-xs font-medium text-zinc-700">
                                 Qty sold
                             </Label>
                             {errors.quantitySold ? (
-                                <span className="text-xs text-red-500">
+                                <span className="text-xs text-rose-700">
                                     {errors.quantitySold.message}
                                 </span>
                             ) : exceedsQuantity ? (
-                                <span className="text-xs text-orange-500">
+                                <span className="text-xs text-amber-700">
                                     Exceeds qty
                                 </span>
                             ) : isPartialClose ? (
-                                <span className="text-xs text-blue-500 font-medium">
+                                <span className="text-xs text-sky-700 font-medium">
                                     Partial close
                                 </span>
                             ) : (
-                                <span className="text-xs text-zinc-400">
-                                    (for partial)
+                                <span className="text-xs text-zinc-500">
+                                    For partial
                                 </span>
                             )}
                         </div>
                         <Input
                             type="number"
+                            inputMode="decimal"
                             id="quantitySold"
                             readOnly={isLedgerEdit}
                             step="any"
                             placeholder="0"
-                            className="w-full text-sm"
+                            className="h-9 w-full text-sm font-mono tabular-nums border-zinc-200 placeholder:text-zinc-500"
                             {...register("quantitySold")}
                         />
                     </div>
                 </div>
 
-                    {/* Result - using Controller to properly handle value updates */}
+                {/* Result - using Controller to properly handle value updates */}
                 <div>
-                    <div className="flex items-center justify-between mb-1">
-                        <Label htmlFor="result" className="text-sm text-zinc-600">
+                    <div className="flex items-center justify-between mb-1.5">
+                        <Label htmlFor="result" className="text-xs font-medium text-zinc-700">
                             Profit / Loss
                         </Label>
                         {errors.result ? (
-                            <span className="text-xs text-red-500">
+                            <span className="text-xs text-rose-700">
                                 {errors.result.message}
                             </span>
                         ) : isClosingOpenTrade ? (
                             <span className="text-xs text-zinc-500">
-                                Computed from Exit Price vs VWAP
+                                Computed from exit price vs VWAP
                             </span>
                         ) : manualResultActive && !isLedgerEdit ? (
                             <button
@@ -302,7 +315,7 @@ export const CloseDetailsTab = ({
                                 }}
                                 className="text-xs text-zinc-600 hover:text-zinc-900 underline"
                             >
-                                Manual (Auto-fill)
+                                Manual (auto-fill)
                             </button>
                         ) : (
                             <span className="text-xs text-zinc-500">
@@ -316,10 +329,11 @@ export const CloseDetailsTab = ({
                         render={({ field }) => (
                             <Input
                                 type="number"
+                                inputMode="decimal"
                                 id="result"
                                 readOnly={isLedgerEdit || isClosingOpenTrade}
                                 step="any"
-                                className={`w-full text-sm font-mono tabular-nums ${(isLedgerEdit || isClosingOpenTrade) ? "bg-zinc-50 text-zinc-600" : ""}`}
+                                className={`h-9 w-full text-sm font-mono tabular-nums border-zinc-200 placeholder:text-zinc-500 ${(isLedgerEdit || isClosingOpenTrade) ? "bg-zinc-50 text-zinc-600" : ""}`}
                                 value={field.value || ""}
                                 onChange={(e) => {
                                     setManualResultActive(true);
@@ -336,25 +350,28 @@ export const CloseDetailsTab = ({
             </div>
 
             {/* Rating Section */}
-            <div className="border border-zinc-200 rounded-lg p-4">
+            <div className="py-5">
                 <div className="flex items-center justify-between mb-2">
-                    <Label htmlFor="rating" className="text-sm font-medium text-zinc-700">
+                    <Label htmlFor="rating" className="text-xs font-medium text-zinc-700">
                         Rate this trade
                     </Label>
-                    <span className="text-xs text-zinc-400">
-                        optional
+                    <span className="text-xs text-zinc-500">
+                        Optional
                     </span>
                 </div>
                 <StarRating setValue={setValue} rating={form.watch("rating")} />
             </div>
 
             {/* Custom Fields Section */}
-            <CustomFieldsSection 
-                form={form} 
-                fieldKey="closeOtherDetails"
-                userFieldNames={userFieldNames}
-                onFieldNamesChange={onFieldNamesChange}
-            />
+            <div className="pt-4 pb-1">
+                <CustomFieldsSection
+                    form={form}
+                    fieldKey="closeOtherDetails"
+                    userFieldNames={userFieldNames}
+                    onFieldNamesChange={onFieldNamesChange}
+                    title="Custom fields"
+                />
+            </div>
         </div>
     );
 };

@@ -211,7 +211,7 @@ async function run() {
         await page.click('[role="combobox"]');
         await page.waitForSelector('[role="option"]');
         await page.evaluate(() => ([...document.querySelectorAll('[role="option"]')].find(option => option.textContent?.includes("Instruments")) as HTMLElement).click());
-        await page.waitForFunction(() => document.body.innerText.includes("most successful positions"));
+        await page.waitForFunction(() => document.body.innerText.includes("LONG: +$150.00"));
         await page.evaluate('window.qa.releaseFollow()');
         assert(!(await page.evaluate(() => document.body.innerText)).includes("Category-specific question"));
         await page.click('[role="combobox"]');

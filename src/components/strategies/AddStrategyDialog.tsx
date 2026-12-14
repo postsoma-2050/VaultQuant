@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     DialogTitle,
     DialogHeader,
-    DialogClose,
     Dialog,
     DialogContent,
     DialogTrigger,
@@ -59,6 +58,7 @@ export default function AddStrategyDialog({
     const [description, setDescription] = useState("");
     const [newlyAddedRuleId, setNewlyAddedRuleId] = useState<string | null>(null);
     const [formError, setFormError] = useState<string | null>(null);
+    const [showDiscardPrompt, setShowDiscardPrompt] = useState(false);
 
     const [submittingNewStrategy, setSubmittingNewStrategy] = useState(false);
     const submittingRef = useRef(false);
@@ -72,6 +72,7 @@ export default function AddStrategyDialog({
 
     const resetToInitial = useCallback(() => {
         setFormError(null);
+        setShowDiscardPrompt(false);
         setNewlyAddedRuleId(null);
         if (idEditing) {
             setStrategyName(strategyNameEditing || "");
@@ -285,12 +286,30 @@ export default function AddStrategyDialog({
     };
 
 
+    const hasUnsavedChanges =
+        strategyName !== (idEditing ? strategyNameEditing || "" : "") ||
+        description !== (idEditing ? descriptionEditing || "" : "") ||
+        JSON.stringify(openPositionRules) !== JSON.stringify(idEditing ? openPositionRulesEditing || [] : []) ||
+        JSON.stringify(closePositionRules) !== JSON.stringify(idEditing ? closePositionRulesEditing || [] : []);
+
+    const attemptCloseDialog = () => {
+        if (submittingRef.current) return;
+        if (hasUnsavedChanges) {
+            setShowDiscardPrompt(true);
+            return;
+        }
+        setIsDialogOpen(false);
+    };
+
     return (
         <Dialog
             open={isDialogOpen}
             onOpenChange={(open) => {
-                if (!open && submittingRef.current) return;
-                setIsDialogOpen(open);
+                if (open) {
+                    setIsDialogOpen(true);
+                    return;
+                }
+                attemptCloseDialog();
             }}
         >
             <DialogTrigger asChild>
@@ -308,17 +327,31 @@ export default function AddStrategyDialog({
                         className="flex gap-2 items-center text-sm font-medium border border-zinc-200 hover:bg-zinc-50 hover:border-zinc-300 transition-colors px-3 py-2 rounded-md bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
                     >
                         <Plus size={16} aria-hidden="true" />
-                        New Strategy
+                        New strategy
                     </button>
                 )}
             </DialogTrigger>
             <DialogContent
                 aria-busy={submittingNewStrategy}
                 onEscapeKeyDown={(e) => {
-                    if (submittingRef.current) e.preventDefault();
+                    if (submittingRef.current) {
+                        e.preventDefault();
+                        return;
+                    }
+                    if (hasUnsavedChanges) {
+                        e.preventDefault();
+                        setShowDiscardPrompt(true);
+                    }
                 }}
                 onPointerDownOutside={(e) => {
-                    if (submittingRef.current) e.preventDefault();
+                    if (submittingRef.current) {
+                        e.preventDefault();
+                        return;
+                    }
+                    if (hasUnsavedChanges) {
+                        e.preventDefault();
+                        setShowDiscardPrompt(true);
+                    }
                 }}
                 className="sm:max-w-[640px] flex flex-col max-h-[calc(100dvh-32px)] overflow-hidden p-0 gap-0"
             >
@@ -326,7 +359,7 @@ export default function AddStrategyDialog({
                 <div className="shrink-0 p-5 pb-4 pr-12 border-b border-zinc-200">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-semibold text-zinc-900">
-                            {isEditingMode ? "Edit Strategy" : "Create New Strategy"}
+                            {isEditingMode ? "Edit strategy" : "Create new strategy"}
                         </DialogTitle>
                         <DialogDescription className="text-zinc-500 mt-1.5">
                             Define entry and exit conditions for this strategy.
@@ -334,7 +367,7 @@ export default function AddStrategyDialog({
                     </DialogHeader>
                 </div>
 
-                <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 space-y-5">
                     {formError && (
                         <div role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
                             {formError}
@@ -342,12 +375,14 @@ export default function AddStrategyDialog({
                     )}
                     <div className="space-y-2">
                         <Label htmlFor="strategyName" className="text-sm font-medium text-zinc-700">
-                            Strategy Name
+                            Strategy name
                         </Label>
                         <Input
                             id="strategyName"
+                            name="strategyName"
                             type="text"
-                            placeholder="E.g., &quot;MACD cross above signal line on 4h chart&quot;"
+                            autoComplete="off"
+                            placeholder="E.g., “MACD cross above signal line on 4h chart”…"
                             value={strategyName}
                             onChange={(e) => {
                                 setStrategyName(e.target.value);
@@ -363,10 +398,12 @@ export default function AddStrategyDialog({
                         </Label>
                         <textarea
                             id="description"
-                            placeholder="Describe your strategy's goals, timeframe, or key indicators..."
+                            name="description"
+                            autoComplete="off"
+                            placeholder="Describe your strategy's goals, timeframe, or key indicators…"
                             value={description}
                             onChange={(e) => setDescription(e.target.value)}
-                            className="flex min-h-[72px] w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 resize-none"
+                            className="flex min-h-[72px] w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-800 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 resize-none"
                         />
                     </div>
 
@@ -376,17 +413,17 @@ export default function AddStrategyDialog({
                                 value="open"
                                 className="data-[state=active]:bg-white data-[state=active]:shadow-xs rounded-md transition-colors"
                             >
-                                Open Rules ({openPositionRules.length})
+                                Open rules ({openPositionRules.length})
                             </TabsTrigger>
                             <TabsTrigger 
                                 value="close"
                                 className="data-[state=active]:bg-white data-[state=active]:shadow-xs rounded-md transition-colors"
                             >
-                                Close Rules ({closePositionRules.length})
+                                Close rules ({closePositionRules.length})
                             </TabsTrigger>
                         </TabsList>
 
-                        <TabsContent value="open" className="mt-0 space-y-4 outline-none">
+                        <TabsContent value="open" className="mt-0 space-y-4 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400">
                             <div className="flex items-center justify-between">
                                 <h3 className="text-sm font-medium text-zinc-900">
                                     Entry conditions
@@ -397,7 +434,7 @@ export default function AddStrategyDialog({
                                     className="flex items-center gap-1.5 text-sm font-medium text-zinc-700 hover:text-zinc-900 transition-colors px-2.5 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-50"
                                 >
                                     <Plus size={14} aria-hidden="true" />
-                                    Add Rule
+                                    Add rule
                                 </button>
                             </div>
                             
@@ -451,7 +488,7 @@ export default function AddStrategyDialog({
                             </div>
                         </TabsContent>
 
-                        <TabsContent value="close" className="mt-0 space-y-4 outline-none">
+                        <TabsContent value="close" className="mt-0 space-y-4 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400">
                             <div className="flex items-center justify-between">
                                 <h3 className="text-sm font-medium text-zinc-900">
                                     Exit conditions
@@ -462,7 +499,7 @@ export default function AddStrategyDialog({
                                     className="flex items-center gap-1.5 text-sm font-medium text-zinc-700 hover:text-zinc-900 transition-colors px-2.5 py-1.5 rounded-md border border-zinc-200 hover:bg-zinc-50"
                                 >
                                     <Plus size={14} aria-hidden="true" />
-                                    Add Rule
+                                    Add rule
                                 </button>
                             </div>
 
@@ -518,12 +555,41 @@ export default function AddStrategyDialog({
                     </Tabs>
                 </div>
 
+                {showDiscardPrompt && (
+                    <div className="shrink-0 mx-5 mb-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2">
+                        <span className="text-xs font-medium text-amber-950">Discard unsaved changes?</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setShowDiscardPrompt(false)}
+                                className="rounded-md px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-white/80 transition-colors"
+                            >
+                                Keep editing
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowDiscardPrompt(false);
+                                    setIsDialogOpen(false);
+                                }}
+                                className="rounded-md bg-rose-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-700 transition-colors"
+                            >
+                                Discard
+                            </button>
+                        </div>
+                    </div>
+                )}
+
                 <div className="shrink-0 p-5 py-3 border-t border-zinc-200 bg-zinc-50 flex justify-end gap-2">
-                    <DialogClose asChild>
-                        <CustomButton isBlack={false} type="button" disabled={submittingNewStrategy} className="h-10 px-6">
-                            Cancel
-                        </CustomButton>
-                    </DialogClose>
+                    <CustomButton
+                        isBlack={false}
+                        type="button"
+                        onClick={attemptCloseDialog}
+                        disabled={submittingNewStrategy}
+                        className="h-10 px-6"
+                    >
+                        Cancel
+                    </CustomButton>
                     <CustomButton
                         isBlack
                         type="submit"
@@ -531,10 +597,10 @@ export default function AddStrategyDialog({
                         className="h-10 px-6"
                     >
                         {submittingNewStrategy
-                            ? "Saving..."
+                            ? "Saving…"
                             : isEditingMode
-                            ? "Save Changes"
-                            : "Create Strategy"}
+                            ? "Save changes"
+                            : "Create strategy"}
                     </CustomButton>
                 </div>
                 </form>

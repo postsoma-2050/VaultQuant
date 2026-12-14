@@ -2,7 +2,7 @@
 
 import { parseCalendarDate, sortTrades } from "@/features/history/sortTrades";
 import { useAppDispatch, useAppSelector } from "@/redux/store";
-import { setActiveTab, setSortBy, setTimeframe } from "@/redux/slices/historyPageSlice";
+import { requestFilterReset, setActiveTab } from "@/redux/slices/historyPageSlice";
 import { Trades } from "@/types";
 import { useMemo } from "react";
 
@@ -36,6 +36,7 @@ export default function Page() {
     }, [sortBy, timeframe, tradesToSort]);
 
     const hasActiveFilters = Boolean(
+        sortBy ||
         (timeframe && timeframe !== "allHistory") ||
         (filteredTrades && trades && filteredTrades.length !== trades.length)
     );
@@ -77,17 +78,29 @@ export default function Page() {
     }, [sortedTrades]);
 
     const resetQuickFilters = () => {
-        dispatch(setSortBy(undefined));
-        dispatch(setTimeframe("allHistory"));
+        dispatch(requestFilterReset());
     };
 
     if (trades === null) {
         return (
-            <div role="status" aria-label="Loading trades" className="flex items-center justify-center h-[60vh] bg-zinc-50/50 w-full">
-                <div className="running-algorithm">
-                    <span className="dot"></span>
-                    <span className="dot"></span>
-                    <span className="dot"></span>
+            <div role="status" aria-label="Loading trades" className="p-4 lg:p-6 w-full max-w-none bg-zinc-50/50 min-h-full space-y-4">
+                <div className="h-8 w-56 animate-pulse rounded-md bg-zinc-200" />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {Array.from({ length: 3 }).map((_, idx) => (
+                        <div key={idx} className="border border-zinc-200 rounded-lg p-4 bg-white space-y-2.5">
+                            <div className="h-3.5 w-28 animate-pulse rounded bg-zinc-200" />
+                            <div className="h-7 w-24 animate-pulse rounded bg-zinc-100" />
+                        </div>
+                    ))}
+                </div>
+                <div className="border border-zinc-200 rounded-lg bg-white divide-y divide-zinc-100">
+                    {Array.from({ length: 5 }).map((_, idx) => (
+                        <div key={idx} className="flex items-center justify-between px-4 py-3.5 gap-4">
+                            <div className="h-4 w-32 animate-pulse rounded bg-zinc-100" />
+                            <div className="h-4 w-24 animate-pulse rounded bg-zinc-100" />
+                            <div className="h-4 w-20 animate-pulse rounded bg-zinc-100" />
+                        </div>
+                    ))}
                 </div>
             </div>
         );
@@ -96,7 +109,7 @@ export default function Page() {
     if (closedTrades.length === 0 && openTrades.length === 0) {
         return (
             <div className="p-4 lg:p-6 w-full max-w-none bg-zinc-50/50 min-h-full">
-                <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 mb-4">
+                <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 text-balance mb-4">
                     Positions &amp; Trade History
                 </h1>
                 <div className="flex items-center justify-center h-[52vh] w-full">
@@ -106,7 +119,7 @@ export default function Page() {
                         </p>
                         <p className="text-[13px] text-zinc-500">
                             {hasActiveFilters
-                                ? "Adjust or reset your timeframe/symbol filters to see more trades."
+                                ? "Adjust or clear your symbol, period, or date filters to see more trades."
                                 : "Add or import trades from the calendar or sidebar to see your history."}
                         </p>
                         {hasActiveFilters && (
@@ -115,7 +128,7 @@ export default function Page() {
                                 onClick={resetQuickFilters}
                                 className="px-3 py-1.5 text-xs font-medium text-zinc-700 border border-zinc-200 rounded-md hover:bg-zinc-50"
                             >
-                                Reset period &amp; sort
+                                Clear all filters
                             </button>
                         )}
                     </div>
@@ -126,7 +139,7 @@ export default function Page() {
 
     return (
         <div className="p-4 lg:p-6 w-full max-w-none bg-zinc-50/50 min-h-full">
-            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 mb-3">
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 text-balance mb-3">
                 Positions &amp; Trade History
             </h1>
             {activeTab === "openTrades" && (
@@ -150,7 +163,7 @@ export default function Page() {
                                         onClick={resetQuickFilters}
                                         className="px-3 py-1.5 text-xs font-medium text-zinc-700 border border-zinc-200 rounded-md hover:bg-zinc-50"
                                     >
-                                        Reset period &amp; sort
+                                        Clear all filters
                                     </button>
                                 )}
                                 {closedTrades.length > 0 && (
@@ -189,7 +202,7 @@ export default function Page() {
                                         onClick={resetQuickFilters}
                                         className="px-3 py-1.5 text-xs font-medium text-zinc-700 border border-zinc-200 rounded-md hover:bg-zinc-50"
                                     >
-                                        Reset period &amp; sort
+                                        Clear all filters
                                     </button>
                                 )}
                                 {openTrades.length > 0 && (

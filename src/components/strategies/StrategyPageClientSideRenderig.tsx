@@ -4,13 +4,12 @@ import React from "react";
 import StrategyCard from "./Strategy";
 import { useAppDispatch, useAppSelector } from "@/redux/store";
 import { setSearchQuery } from "@/redux/slices/strategySlice";
-import StrategyInfoBanner from "./StrategyInfoBanner";
 
 export default function StrategyPageClientSideRenderig({
-    hideAll = false,
+    collapsedIds = {},
     onCardOpenChange,
 }: {
-    hideAll?: boolean;
+    collapsedIds?: Record<string, boolean>;
     onCardOpenChange?: (id: string, open: boolean) => void;
 }) {
     const dispatch = useAppDispatch();
@@ -18,20 +17,27 @@ export default function StrategyPageClientSideRenderig({
         (state) => state.strategies
     );
 
-    // Filter strategies based on search query
-    const filteredStrategies = localStrategies.filter((strategy) =>
-        strategy.strategyName.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+
+    // Filter strategies by name, description, or rule text
+    const filteredStrategies = localStrategies.filter((strategy) => {
+        if (!normalizedQuery) return true;
+        if (strategy.strategyName.toLowerCase().includes(normalizedQuery)) return true;
+        if ((strategy.description || "").toLowerCase().includes(normalizedQuery)) return true;
+        return (
+            strategy.openPositionRules.some((r) => (r.rule || "").toLowerCase().includes(normalizedQuery)) ||
+            strategy.closePositionRules.some((r) => (r.rule || "").toLowerCase().includes(normalizedQuery))
+        );
+    });
 
     return (
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-            <StrategyInfoBanner />
             {filteredStrategies.length > 0 ? (
                 filteredStrategies.map((strategy) => (
                     <StrategyCard
                         key={strategy.id}
                         strategy={strategy}
-                        hideAll={hideAll}
+                        open={!collapsedIds[strategy.id]}
                         onOpenChange={(open) => onCardOpenChange?.(strategy.id, open)}
                     />
                 ))
@@ -40,7 +46,7 @@ export default function StrategyPageClientSideRenderig({
                     <p>
                         {searchQuery
                             ? `No strategies found matching "${searchQuery}"`
-                            : "No strategies found. Create your first strategy!"}
+                            : "No strategies yet. Add your first set of entry and exit rules."}
                     </p>
                     {searchQuery && (
                         <button

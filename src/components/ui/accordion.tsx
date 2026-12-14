@@ -31,11 +31,11 @@ const AccordionTrigger = React.forwardRef<
     const HeadingTag = headingLevel;
     return (
         <AccordionPrimitive.Header asChild>
-            <HeadingTag className="flex flex-1">
+            <HeadingTag className="flex min-w-0 flex-1">
                 <AccordionPrimitive.Trigger
                     ref={ref}
                     className={cn(
-                        "flex flex-1 items-center justify-between font-medium transition-all text-left [&[data-state=open]>svg]:rotate-180",
+                        "flex flex-1 items-center justify-between font-medium transition-colors text-left [&[data-state=open]>svg]:rotate-180",
                         className
                     )}
                     {...props}>

@@ -35,24 +35,27 @@ export default function SearchStrategy() {
         <div className="relative w-full min-w-[180px] max-w-xs">
             <input
                 ref={inputRef}
+                name="strategy-search"
                 type="text"
                 aria-label="Search strategies"
-                placeholder="Search strategies"
+                placeholder="Search strategies…"
+                spellCheck={false}
+                autoComplete="off"
                 value={searchQuery}
                 onChange={handleSearchChange}
-                className="h-8 w-full rounded-md border border-zinc-200 bg-white py-1 pl-2.5 pr-14 text-[13px] text-zinc-800 placeholder:text-zinc-400 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+                className="h-8 w-full rounded-md border border-zinc-200 bg-white py-1 pl-2.5 pr-14 text-[13px] text-zinc-800 placeholder:text-zinc-500 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
             />
             {searchQuery ? (
                 <button
                     type="button"
                     aria-label="Clear strategy search"
                     onClick={() => dispatch(setSearchQuery(""))}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
                 >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
             ) : (
-                <div className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 text-xs text-zinc-400" aria-hidden="true">
+                <div className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 text-xs text-zinc-500" aria-hidden="true">
                     <kbd className="rounded border border-zinc-200 px-1 py-0.5">
                         ⌘
                     </kbd>

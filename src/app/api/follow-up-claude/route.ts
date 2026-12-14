@@ -1,19 +1,24 @@
-import { contextInstructions, parseAIRequest, requestAIJson, followUpResponseSchema } from "@/features/ai/provider";
+import {
+    contextInstructions,
+    parseAIRequest,
+    requestAIJson,
+    requestAIMultiTurnJson,
+    followUpResponseSchema,
+} from "@/features/ai/provider";
 
-const systemPrompt = `You are an expert quantitative trading assistant and risk coach answering a trader's follow-up question.
-You have access to:
-1. "openPositions": Active unclosed positions with symbol, direction (buy/sell), entry price, current mark price, quantity, position value ($), unrealized PnL ($), and unrealized PnL (%).
-2. "portfolioSummary": Summary of active positions, total position value ($), and total portfolio unrealized PnL ($ and %).
-3. "closedTrades": Realized exit events, including partial reductions.
-4. "prevResponse": Previous report analysis context.
+const systemPrompt = `You are an expert quantitative trading coach answering a trader's follow-up question.
+You have access to the trader's detached report snapshot (active open positions, portfolio summary, precomputed analytics summary, closed exits, strategy adherence, optional daily journal/prior report memory digest, and cross-category notes) plus the ongoing conversation.
 
 Instructions:
-- Use the active "openPositions" data (entry price, mark price, quantity, unrealized PnL, PnL %) to specifically and accurately answer questions about active trades, unstopped positions, risk exposure, and portfolio health.
+- ALWAYS reply in the exact same language as the trader's follow-up question (e.g., respond in Traditional/Simplified Chinese when asked in Chinese; respond in English when asked in English).
+- Use the active open-position figures (entry price, mark price, quantity, position value, unrealized P/L and %), strategy adherence stats, and journal/prior-report continuity where relevant to give concrete, data-backed answers.
+- If mark prices or totals are null/unavailable, state plainly what is missing rather than inventing or guessing prices.
+- Never leak internal JSON property names in prose.
 - Structure your response in a single JSON object matching this exact format:
 
 {
   "answer": [
-    // Array of detailed response paragraphs addressing the follow-up question using concrete data
+    // Array of concise, well-structured response paragraphs (you may use **bold** for key figures or "- " bullet items)
   ]
 }
 
@@ -30,7 +35,22 @@ export async function POST(request: Request) {
         return Response.json({ error: "Invalid AI request context or follow-up question." }, { status: 400 });
     }
     try {
-        const parsed = followUpResponseSchema.parse(await requestAIJson(systemPrompt + contextInstructions, payload));
+        const hasMultiTurnHistory = Boolean(payload.conversationHistory && payload.conversationHistory.length > 0 && payload.followUpQuestion);
+        let rawResult: unknown;
+        if (hasMultiTurnHistory && payload.followUpQuestion) {
+            const { conversationHistory, followUpQuestion, prevResponse: _prev, category, ...baseContext } = payload;
+            void _prev;
+            rawResult = await requestAIMultiTurnJson(
+                systemPrompt + contextInstructions,
+                baseContext,
+                conversationHistory!,
+                followUpQuestion,
+                category
+            );
+        } else {
+            rawResult = await requestAIJson(systemPrompt + contextInstructions, payload);
+        }
+        const parsed = followUpResponseSchema.parse(rawResult);
         return Response.json({ content: [{ type: "text", text: JSON.stringify(parsed) }] });
     } catch (error) {
         console.error("AI request failed:", error);

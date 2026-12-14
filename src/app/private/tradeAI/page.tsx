@@ -1,5 +1,5 @@
-import AIReportControls from "@/components/tradeAI/AIReportControls";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-    return <AIReportControls />;
+    redirect("/private/reports-history");
 }

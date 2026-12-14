@@ -1,5 +1,10 @@
+import type { Metadata } from "next";
 import Filtering from "@/components/Filtering";
 import { ReactNode } from "react";
+
+export const metadata: Metadata = {
+    title: "Positions & History",
+};
 
 export default function HistoryLayout({ children }: { children: ReactNode }) {
     return (

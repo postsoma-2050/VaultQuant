@@ -10,48 +10,30 @@ import { Strategy } from "@/types/strategies.types";
 import { ChevronDown } from "lucide-react";
 import DeleteStrategyButton from "./DeleteStrategyButton";
 import AddStrategyDialog from "./AddStrategyDialog";
-import { useState, useEffect, useRef } from "react";
 import { useAppSelector } from "@/redux/store";
 import StrategyRules from "./StrategyRules";
 import StrategyHistory from "./StrategyHistory";
 
-
-
 export default function StrategyCard({
     strategy,
-    hideAll = false,
+    open = true,
     onOpenChange,
 }: {
     strategy: Strategy;
-    hideAll?: boolean;
+    open?: boolean;
     onOpenChange?: (open: boolean) => void;
 }) {
-    const [isOpen, setIsOpen] = useState(true);
-    const lastHideAll = useRef(hideAll);
-
     // Get activeTab from Redux
     const activeTab = useAppSelector((state) => state.strategies.activeTab);
-
-    useEffect(() => {
-        // Only respond to an explicit Hide all / Show all change. A strategy
-        // action can remount this card and must not override the user's
-        // disclosure choice.
-        if (lastHideAll.current !== hideAll) {
-            setIsOpen(!hideAll);
-            lastHideAll.current = hideAll;
-        }
-    }, [hideAll]);
 
     return (
         <Accordion
             type="single"
             collapsible
             className="w-full"
-            value={isOpen ? "item-1" : ""}
+            value={open ? "item-1" : ""}
             onValueChange={(value) => {
-                const nextOpen = value === "item-1";
-                setIsOpen(nextOpen);
-                onOpenChange?.(nextOpen);
+                onOpenChange?.(value === "item-1");
             }}
         >
             <AccordionItem
@@ -78,7 +60,7 @@ export default function StrategyCard({
                                     </span>
                                 </div>
                                 {strategy.description && (
-                                    <span className="mt-0.5 block truncate text-xs font-normal text-zinc-500">
+                                    <span className="mt-0.5 block line-clamp-2 whitespace-normal break-words text-xs font-normal leading-relaxed text-zinc-500">
                                         {strategy.description}
                                     </span>
                                 )}

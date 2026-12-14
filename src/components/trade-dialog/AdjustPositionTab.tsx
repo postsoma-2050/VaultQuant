@@ -263,7 +263,7 @@ export const AdjustPositionTab = ({
                     type="button"
                     aria-pressed={mode === "add"}
                     onClick={() => handleModeChange("add")}
-                    className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-all duration-150 flex items-center justify-center gap-1.5 ${
+                    className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-colors duration-150 flex items-center justify-center gap-1.5 ${
                         mode === "add"
                             ? "bg-white text-emerald-700 shadow-xs border border-zinc-200/80 font-bold"
                             : "text-zinc-600 hover:text-zinc-800"
@@ -276,7 +276,7 @@ export const AdjustPositionTab = ({
                     type="button"
                     aria-pressed={mode === "reduce"}
                     onClick={() => handleModeChange("reduce")}
-                    className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-all duration-150 flex items-center justify-center gap-1.5 ${
+                    className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-colors duration-150 flex items-center justify-center gap-1.5 ${
                         mode === "reduce"
                             ? "bg-white text-amber-700 shadow-xs border border-zinc-200/80 font-bold"
                             : "text-zinc-600 hover:text-zinc-800"
@@ -289,7 +289,7 @@ export const AdjustPositionTab = ({
                     type="button"
                     aria-pressed={mode === "close"}
                     onClick={() => handleModeChange("close")}
-                    className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-all duration-150 flex items-center justify-center gap-1.5 ${
+                    className={`py-1.5 px-2 text-xs font-semibold rounded-md transition-colors duration-150 flex items-center justify-center gap-1.5 ${
                         mode === "close"
                             ? "bg-white text-rose-700 shadow-xs border border-zinc-200/80 font-bold"
                             : "text-zinc-600 hover:text-zinc-800"
@@ -351,11 +351,11 @@ export const AdjustPositionTab = ({
                                                 variant="outline"
                                                 className="justify-start text-left font-normal text-xs bg-white border-zinc-200 h-9"
                                             >
-                                                <CalendarIcon className="h-3.5 w-3.5 mr-2 text-zinc-400" aria-hidden="true" />
+                                                <CalendarIcon className="h-3.5 w-3.5 mr-2 text-zinc-500" aria-hidden="true" />
                                                 {adjustDateVal ? (
                                                     format(adjustDateVal, "dd MMM yyyy")
                                                 ) : (
-                                                    <span className="text-zinc-400">Pick date</span>
+                                                    <span className="text-zinc-500">Pick date</span>
                                                 )}
                                             </Button>
                                         </PopoverTrigger>
@@ -381,7 +381,7 @@ export const AdjustPositionTab = ({
                                 )}
                             />
                             {errors.adjustDate && (
-                                <span className="text-xs text-red-500">{errors.adjustDate.message}</span>
+                                <span className="text-xs text-rose-700">{errors.adjustDate.message}</span>
                             )}
                         </div>
 
@@ -394,7 +394,7 @@ export const AdjustPositionTab = ({
                                 {...register("adjustTime")}
                             />
                             {errors.adjustTime && (
-                                <span className="text-xs text-red-500">{errors.adjustTime.message}</span>
+                                <span className="text-xs text-rose-700">{errors.adjustTime.message}</span>
                             )}
                         </div>
                     </div>
@@ -560,7 +560,7 @@ export const AdjustPositionTab = ({
                         disabled={submitting || exceedsHolding}
                     >
                         {submitting
-                            ? "Saving..."
+                            ? "Saving…"
                             : mode === "add" 
                             ? "Confirm Add to Position" 
                             : mode === "reduce" && !isFullCloseFromReduce

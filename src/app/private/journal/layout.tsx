@@ -1,6 +1,11 @@
+import type { Metadata } from "next";
 import { getJournalDatesWithSummaries } from "@/server/actions/journal";
 import { JournalSidebar } from "@/components/journal/JournalSidebar";
 import { JournalDraftProvider } from "@/components/journal/JournalDraftContext";
+
+export const metadata: Metadata = {
+    title: "Daily Journal",
+};
 
 export default async function JournalLayout({
     children,

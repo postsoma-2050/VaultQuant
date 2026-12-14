@@ -72,7 +72,7 @@ export default function AddCapitalDialog({ trigger }: AddCapitalDialogProps) {
                     <CustomButton isBlack={false}>
                         <div className="flex items-center gap-2">
                             <CirclePlus size={16} aria-hidden="true" />
-                            Set Starting Capital
+                            Set starting capital
                         </div>
                     </CustomButton>
                 )}
@@ -81,7 +81,7 @@ export default function AddCapitalDialog({ trigger }: AddCapitalDialogProps) {
                 <form onSubmit={handleSubmit(onSubmit)}>
                     <DialogHeader>
                         <DialogTitle className="text-lg">
-                            Set Starting Capital
+                            Set starting capital
                         </DialogTitle>
                         <DialogDescription className="text-xs text-zinc-500 mt-1.5">
                             Enter the initial amount of capital you allocated at the start. Do not enter your current balance, as realized results and live equity are calculated automatically.
@@ -113,7 +113,7 @@ export default function AddCapitalDialog({ trigger }: AddCapitalDialogProps) {
                             Cancel
                         </CustomButton>
                         <CustomButton isBlack type="submit" disabled={isSubmitting}>
-                            {isSubmitting ? "Saving..." : "Save changes"}
+                            {isSubmitting ? "Saving…" : "Save changes"}
                         </CustomButton>
                     </DialogFooter>
                 </form>

@@ -27,12 +27,14 @@ import {
     Lightbulb,
     PanelLeftClose,
     PanelLeftOpen,
-    Upload
+    Upload,
+    Globe,
 } from "lucide-react";
 import { VaultQuantLogo } from "@/components/icons";
 import { getTradeSummary } from "@/features/calendar/getTradeSummary";
 import { getTradeDetailsForEachDay } from "@/features/calendar/getTradeDetailsForEachDay";
 import ImportExportModal from "@/components/import-export/ImportExportModal";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 interface PrivateLayoutClientProps {
     children: ReactNode;
@@ -50,6 +52,39 @@ export default function PrivateLayoutClient({
     const [isCollapsed, setIsCollapsed] = useState(false);
     const [isImportModalOpen, setIsImportModalOpen] = useState(false);
     const strategiesInitialized = useRef(false);
+
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const mediaQuery = window.matchMedia("(max-width: 1119px)");
+        setIsCollapsed(mediaQuery.matches);
+
+        const handleViewportChange = (event: MediaQueryListEvent) => {
+            setIsCollapsed(event.matches);
+        };
+        mediaQuery.addEventListener("change", handleViewportChange);
+        return () => mediaQuery.removeEventListener("change", handleViewportChange);
+    }, []);
+
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (!(event.metaKey || event.ctrlKey) || event.key !== "\\") return;
+            const target = event.target as HTMLElement | null;
+            if (
+                target &&
+                (target.tagName === "INPUT" ||
+                    target.tagName === "TEXTAREA" ||
+                    target.tagName === "SELECT" ||
+                    target.isContentEditable)
+            ) {
+                return;
+            }
+            if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+            event.preventDefault();
+            setIsCollapsed((prev) => !prev);
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, []);
 
     const currentTradesInStore = useAppSelector((state) => state.tradeRecords.listOfTrades);
     const currentStrategiesInStore = useAppSelector((state) => state.strategies.strategies);
@@ -90,112 +125,114 @@ export default function PrivateLayoutClient({
         { label: "Strategies", href: "/private/strategies", icon: Target },
         { label: "Statistics", href: "/private/statistics", icon: BarChart2 },
         { label: "Daily Journal", href: "/private/journal", icon: BookOpen },
-        { label: "Reports", href: "/private/tradeAI", icon: FileText },
+        { label: "Reports", href: "/private/reports-history", icon: FileText },
     ];
 
     const ecosystemItems = [
-        { label: "QuantBrew", href: "https://quantbrews.win/", icon: ExternalLink, external: true },
-        { label: "Insights", href: "https://www.postsoma-2050.com/", icon: Lightbulb, external: true },
-        { label: "GitHub", href: "https://github.com/postsoma-2050/VaultQuant", icon: Github, external: true },
+        { label: "QuantBrew", href: "https://quantbrews.win/", icon: ExternalLink },
+        { label: "Insights", href: "https://www.postsoma-2050.com/", icon: Lightbulb },
+        { label: "GitHub", href: "https://github.com/postsoma-2050/VaultQuant", icon: Github },
     ];
+
+    const utilityButtonClass = `flex w-full cursor-pointer items-center ${
+        isCollapsed ? "justify-center px-0 py-2.5" : "gap-2.5 px-3 py-2"
+    } rounded-lg text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-200/50 hover:text-zinc-900`;
 
     return (
         <>
             <Toaster position="top-right" richColors />
+            <a
+                href="#workspace-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-zinc-900 focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-white focus:shadow-md"
+            >
+                Skip to main content
+            </a>
             <div className="vaultquant-workspace flex h-dvh min-h-0 bg-zinc-50 text-zinc-900 font-sans selection:bg-zinc-200 overflow-hidden">
                 
                 {/* PHYSICAL STEP 1: COLLAPSIBLE MINI-SIDEBAR */}
                 <aside className={`${
                     isCollapsed ? "w-16 p-2.5" : "w-52 p-3"
                 } h-dvh fixed left-0 top-0 bg-zinc-50 border-r border-zinc-200 flex flex-col z-40 shrink-0 select-none`}>
-                    <div className="min-h-0 flex-1 overflow-y-auto space-y-6 pb-4">
+                    <div className="min-h-0 flex-1 overflow-y-auto space-y-5 pb-4">
                         {/* VaultQuant Brand Logo & Toggle Button */}
                         <div className={`flex items-center ${isCollapsed ? "justify-center flex-col gap-2" : "justify-between"} px-1 py-1`}>
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-2.5">
                                 <div className="shrink-0 rounded-lg border border-zinc-200 bg-white p-1.5 text-zinc-800">
                                     <VaultQuantLogo className="h-5 w-5 text-zinc-900" />
                                 </div>
                                 {!isCollapsed && (
-                                    <div>
-                                        <span className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-zinc-900">
-                                            VaultQuant
-                                        </span>
-                                        <span className="text-xs text-zinc-500">
-                                            Trading journal
-                                        </span>
-                                    </div>
+                                    <span translate="no" className="text-sm font-bold tracking-tight text-zinc-900">
+                                        VaultQuant
+                                    </span>
                                 )}
                             </div>
 
                             <button
                                 type="button"
                                 onClick={() => setIsCollapsed(!isCollapsed)}
-                                title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                                title={isCollapsed ? "Expand sidebar (⌘\\)" : "Collapse sidebar (⌘\\)"}
                                 aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
                                 aria-expanded={!isCollapsed}
-                                className="shrink-0 rounded-lg p-1.5 text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900"
+                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900"
                             >
                                 {isCollapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
                             </button>
                         </div>
 
-                        {/* Navigation Links Group */}
-                        <div className="space-y-4">
-                            <div>
-                                {!isCollapsed && (
-                                    <p className="mb-2 px-2 text-xs font-medium text-zinc-500">
-                                        Main Navigation
-                                    </p>
-                                )}
-                                <nav aria-label="Primary navigation" className="space-y-1">
-                                    {mainNavItems.map((item) => {
-                                        const Icon = item.icon;
-                                        const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`) || (item.href === "/private/tradeAI" && pathname.startsWith("/private/reports-history"));
-                                        return (
-                                            <Link
-                                                key={item.href}
-                                                href={item.href}
-                                                title={isCollapsed ? item.label : undefined}
-                                                aria-label={item.label}
-                                                aria-current={isActive ? "page" : undefined}
-                                                className={`flex w-full items-center ${isCollapsed ? "justify-center px-0 py-2.5" : "justify-between px-3 py-2"} rounded-lg text-xs font-medium transition-colors ${
-                                                    isActive
-                                                        ? "border border-zinc-200 bg-white font-semibold text-zinc-900"
-                                                        : "text-zinc-600 hover:bg-zinc-200/40 hover:text-zinc-900"
-                                                }`}
-                                            >
-                                                <div className="flex items-center gap-2.5">
-                                                    <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-zinc-900" : "text-zinc-500"}`} aria-hidden="true" />
-                                                    {!isCollapsed && <span>{item.label}</span>}
-                                                </div>
-                                                {!isCollapsed && isActive && <div className="h-1.5 w-1.5 rounded-full bg-zinc-900" aria-hidden="true" />}
-                                            </Link>
-                                        );
-                                    })}
-                                    
-                                    {/* Data Import & Backup Restore Button */}
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsImportModalOpen(true)}
-                                        title={isCollapsed ? "Import & Backup" : undefined}
-                                        aria-label="Import & Backup"
-                                        className={`flex w-full cursor-pointer items-center ${isCollapsed ? "justify-center px-0 py-2.5" : "justify-between px-3 py-2"} rounded-lg text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-200/50 hover:text-zinc-900`}
+                        <nav aria-label="Primary navigation" className="space-y-1">
+                            {mainNavItems.map((item) => {
+                                const Icon = item.icon;
+                                const isActive =
+                                    pathname === item.href ||
+                                    pathname.startsWith(`${item.href}/`) ||
+                                    (item.href === "/private/reports-history" && pathname.startsWith("/private/tradeAI"));
+                                return (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        title={isCollapsed ? item.label : undefined}
+                                        aria-label={item.label}
+                                        aria-current={isActive ? "page" : undefined}
+                                        className={`flex w-full items-center ${isCollapsed ? "justify-center px-0 py-2.5" : "gap-2.5 px-3 py-2"} rounded-lg text-xs font-medium transition-colors ${
+                                            isActive
+                                                ? "border border-zinc-200 bg-white font-semibold text-zinc-900"
+                                                : "text-zinc-600 hover:bg-zinc-200/40 hover:text-zinc-900"
+                                        }`}
                                     >
-                                        <div className="flex items-center gap-2.5">
-                                            <Upload className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
-                                            {!isCollapsed && <span>Import & Backup</span>}
-                                        </div>
-                                    </button>
-                                </nav>
-                            </div>
+                                        <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-zinc-900" : "text-zinc-500"}`} aria-hidden="true" />
+                                        {!isCollapsed && <span>{item.label}</span>}
+                                    </Link>
+                                );
+                            })}
+                        </nav>
+                    </div>
 
-                            <div>
-                                {!isCollapsed && (
-                                    <p className="mb-2 px-2 text-xs font-medium text-zinc-500">
-                                        Ecosystem
-                                    </p>
-                                )}
-                                <nav aria-label="External resources" className="space-y-1">
+                    <div className="shrink-0 space-y-1 border-t border-zinc-200/80 pt-3">
+                        <button
+                            type="button"
+                            onClick={() => setIsImportModalOpen(true)}
+                            title={isCollapsed ? "Import & Backup" : undefined}
+                            aria-label="Import & Backup"
+                            className={utilityButtonClass}
+                        >
+                            <Upload className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
+                            {!isCollapsed && <span>Import &amp; Backup</span>}
+                        </button>
+
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <button
+                                    type="button"
+                                    title={isCollapsed ? "Resources" : undefined}
+                                    aria-label="External resources"
+                                    className={utilityButtonClass}
+                                >
+                                    <Globe className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
+                                    {!isCollapsed && <span>Resources</span>}
+                                </button>
+                            </PopoverTrigger>
+                            <PopoverContent side="right" align="end" className="w-44 p-1.5 bg-white border border-zinc-200 rounded-lg shadow-md">
+                                <nav aria-label="External resources" className="flex flex-col gap-0.5">
                                     {ecosystemItems.map((item) => {
                                         const Icon = item.icon;
                                         return (
@@ -204,35 +241,16 @@ export default function PrivateLayoutClient({
                                                 href={item.href}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                title={isCollapsed ? item.label : undefined}
-                                                aria-label={item.label}
-                                                className={`flex w-full items-center ${isCollapsed ? "justify-center px-0 py-2.5" : "justify-between px-3 py-2"} rounded-lg text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-200/40 hover:text-zinc-900`}
+                                                className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
                                             >
-                                                <div className="flex items-center gap-2.5">
-                                                    <Icon className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
-                                                    {!isCollapsed && <span>{item.label}</span>}
-                                                </div>
+                                                <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
+                                                <span>{item.label}</span>
                                             </a>
                                         );
                                     })}
                                 </nav>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Sidebar Footer */}
-                    <div className="shrink-0 border-t border-zinc-200 pt-3">
-                        {!isCollapsed ? (
-                            <div className="flex items-center justify-between px-2 text-xs text-zinc-600">
-                                <span className="flex items-center gap-1.5 font-medium text-zinc-700">
-                                    <span className="inline-block h-2 w-2 rounded-full bg-emerald-700" aria-hidden="true" /> Local workspace
-                                </span>
-                            </div>
-                        ) : (
-                            <div className="flex justify-center py-1" title="Local workspace" aria-label="Local workspace">
-                                <span className="h-2 w-2 rounded-full bg-emerald-700" aria-hidden="true" />
-                            </div>
-                        )}
+                            </PopoverContent>
+                        </Popover>
                     </div>
                 </aside>
 

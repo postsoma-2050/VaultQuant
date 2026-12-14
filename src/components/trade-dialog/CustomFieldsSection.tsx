@@ -26,7 +26,7 @@ interface CustomFieldsSectionProps {
 export const CustomFieldsSection = ({ 
     form, 
     fieldKey,
-    title = "Custom Fields",
+    title = "Custom fields",
     userFieldNames,
     onFieldNamesChange
 }: CustomFieldsSectionProps) => {
@@ -127,7 +127,7 @@ export const CustomFieldsSection = ({
                         {title}
                     </span>
                     {allFieldNames.length > 0 && (
-                        <span className="bg-zinc-900 text-white text-xs font-mono tabular-nums px-2 py-0.5 rounded-full">
+                        <span className="bg-zinc-200/80 text-zinc-700 text-xs font-mono font-medium tabular-nums px-2 py-0.5 rounded-full">
                             {allFieldNames.length}
                         </span>
                     )}
@@ -180,7 +180,7 @@ export const CustomFieldsSection = ({
                                                     disabled={isRemoving === fieldName}
                                                     className="px-2 py-1 text-xs rounded bg-rose-700 text-white hover:bg-rose-800"
                                                 >
-                                                    {isRemoving === fieldName ? "..." : "Remove"}
+                                                    {isRemoving === fieldName ? "…" : "Remove"}
                                                 </button>
                                             </div>
                                         ) : (
@@ -192,7 +192,7 @@ export const CustomFieldsSection = ({
                                                 title={`Remove "${fieldName}" from global settings`}
                                                 onClick={() => setConfirmRemoveField(fieldName)}
                                                 disabled={isRemoving === fieldName}
-                                                className="h-8 w-8 text-zinc-400 hover:text-rose-700 shrink-0"
+                                                className="h-8 w-8 text-zinc-500 hover:text-rose-700 shrink-0"
                                             >
                                                 {isRemoving === fieldName ? (
                                                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -218,7 +218,9 @@ export const CustomFieldsSection = ({
                                 value={newFieldName}
                                 onChange={(e) => setNewFieldName(e.target.value)}
                                 placeholder="Field name (e.g., Fees, Commission)"
-                                className="flex-1 text-sm"
+                                spellCheck={false}
+                                autoComplete="off"
+                                className="flex-1 text-sm placeholder:text-zinc-500"
                                 onKeyDown={(e) => {
                                     if (e.key === "Enter") {
                                         e.preventDefault();

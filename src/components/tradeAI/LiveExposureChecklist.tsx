@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { LiveChecklistItem, PortfolioRiskSummary, OpenPositionPayload } from "@/types/tradeAI.types";
 import { ShieldCheck, AlertTriangle, AlertOctagon, Activity, ChevronDown, ChevronUp, TrendingUp, TrendingDown } from "lucide-react";
 
@@ -16,6 +16,15 @@ export default function LiveExposureChecklist({
     openPositions,
 }: LiveExposureChecklistProps) {
     const [isExpanded, setIsExpanded] = useState(false);
+    const userToggledRef = useRef(false);
+
+    // Auto-expand when high-risk or warning items are present unless user manually collapsed
+    useEffect(() => {
+        if (userToggledRef.current || !checklist || checklist.length === 0) return;
+        if (checklist.some((item) => item.status === "danger" || item.status === "warning")) {
+            setIsExpanded(true);
+        }
+    }, [checklist]);
 
     // Filter valid checklist items
     const hasItems = checklist && checklist.length > 0;
@@ -34,8 +43,8 @@ export default function LiveExposureChecklist({
 
     const formatSignedDollars = (val: number) => {
         const formatted = Math.abs(val).toLocaleString("en-US", {
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 0,
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
         });
         if (val > 0) return `+$${formatted}`;
         if (val < 0) return `-$${formatted}`;
@@ -62,8 +71,8 @@ export default function LiveExposureChecklist({
                                 {portfolioSummary.totalPositionValue == null
                                     ? "Unavailable"
                                     : `$${portfolioSummary.totalPositionValue.toLocaleString("en-US", {
-                                          minimumFractionDigits: 0,
-                                          maximumFractionDigits: 0,
+                                          minimumFractionDigits: 2,
+                                          maximumFractionDigits: 2,
                                       })}`}
                             </span>
                             <span aria-hidden="true">·</span>
@@ -94,7 +103,10 @@ export default function LiveExposureChecklist({
                     <button
                         type="button"
                         aria-expanded={isExpanded}
-                        onClick={() => setIsExpanded(!isExpanded)}
+                        onClick={() => {
+                            userToggledRef.current = true;
+                            setIsExpanded(!isExpanded);
+                        }}
                         className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
                     >
                         {isExpanded ? "Hide Details" : `Risk Diagnosis (${items.length})`}
@@ -108,7 +120,13 @@ export default function LiveExposureChecklist({
             </div>
 
             {isExpanded && canExpand && (
-                <div className="grid grid-cols-1 gap-2.5 rounded-b-lg border-t border-zinc-200 bg-zinc-50 px-3 pb-3 pt-2 text-xs md:grid-cols-2 lg:grid-cols-3">
+                <div
+                    className={`grid grid-cols-1 gap-2.5 rounded-b-lg border-t border-zinc-200 bg-zinc-50 px-3 pb-3 pt-2 text-xs ${
+                        items.length === 2 || items.length === 4
+                            ? "md:grid-cols-2"
+                            : "md:grid-cols-2 lg:grid-cols-3"
+                    }`}
+                >
                     {items.map((item, idx) => {
                         const isSafe = item.status === "safe";
                         const isWarning = item.status === "warning";
@@ -135,8 +153,8 @@ export default function LiveExposureChecklist({
                                     )}
                                 </div>
                                 <div className="min-w-0 flex-1 space-y-0.5">
-                                    <div className="flex items-center justify-between gap-1.5">
-                                        <span className="truncate text-xs font-semibold text-zinc-900">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <span className="text-xs font-semibold leading-snug text-zinc-900 whitespace-normal break-words">
                                             {item.title}
                                         </span>
                                         <span

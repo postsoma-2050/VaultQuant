@@ -1,10 +1,12 @@
 "use server";
 import { db } from "@/drizzle/db";
-import { ReportsTable } from "@/drizzle/schema";
-import { LiveChecklistItem, OpenPositionPayload, ReportsEntry, ReportType } from "@/types/tradeAI.types";
+import * as schema from "@/drizzle/schema";
+import { AIMemoryDigest, LiveChecklistItem, OpenPositionPayload, ReportsEntry, ReportType } from "@/types/tradeAI.types";
 import { desc, eq } from "drizzle-orm";
 import { ensureLocalUser } from "./user";
 import { v4 as uuidv4 } from "uuid";
+
+const { ReportsTable } = schema;
 
 type ReportsSuccess = {
     success: true;
@@ -208,5 +210,89 @@ export async function deleteReportFromDB(
             return { success: false, error: error.message };
         }
         return { success: false, error: "Unknown error occurred!" };
+    }
+}
+
+function extractJournalPlainText(content: unknown, maxLen = 240): string {
+    if (!content || typeof content !== "object") return "";
+    const parts: string[] = [];
+    const walk = (node: unknown) => {
+        if (!node || typeof node !== "object") return;
+        const n = node as { type?: string; text?: string; content?: unknown[] };
+        if (n.type === "text" && typeof n.text === "string" && n.text.trim()) {
+            parts.push(n.text.trim());
+        }
+        if (Array.isArray(n.content)) {
+            for (const child of n.content) {
+                walk(child);
+                if (parts.join(" ").length >= maxLen) break;
+            }
+        }
+    };
+    walk(content);
+    const combined = parts.join(" ").replace(/\s+/g, " ").trim();
+    return combined.length > maxLen ? `${combined.slice(0, maxLen).trim()}…` : combined;
+}
+
+export async function getAIMemoryDigest(): Promise<AIMemoryDigest | null> {
+    const userId = "local-user";
+    await ensureLocalUser();
+
+    try {
+        const JournalTable = (schema as { JournalTable?: typeof schema.JournalTable }).JournalTable;
+        const [recentReports, recentJournalRows] = await Promise.all([
+            db
+                .select({
+                    createdAt: ReportsTable.createdAt,
+                    reportData: ReportsTable.reportData,
+                })
+                .from(ReportsTable)
+                .where(eq(ReportsTable.userId, userId))
+                .orderBy(desc(ReportsTable.createdAt))
+                .limit(2),
+            JournalTable
+                ? db
+                      .select({
+                          date: JournalTable.date,
+                          content: JournalTable.content,
+                      })
+                      .from(JournalTable)
+                      .where(eq(JournalTable.userId, userId))
+                      .orderBy(desc(JournalTable.date))
+                      .limit(5)
+                : Promise.resolve([]),
+        ]);
+
+        const priorReports = recentReports.map((row) => {
+            const checklist = row.reportData?.liveExposureChecklist ?? [];
+            const riskFlags = checklist
+                .filter((item) => item.status === "danger" || item.status === "warning")
+                .map((item) => `${item.status.toUpperCase()}: ${item.title}`);
+            const firstObservation =
+                row.reportData?.timeManagement?.[0]?.content?.find((line) => !line.startsWith("## ")) ||
+                row.reportData?.moneyManagement?.[0]?.content?.[0] ||
+                "";
+            return {
+                createdAt: row.createdAt,
+                riskFlags,
+                keyObservation: firstObservation.slice(0, 220),
+            };
+        });
+
+        const recentJournals = recentJournalRows
+            .map((row) => ({
+                date: row.date,
+                summary: extractJournalPlainText(row.content, 240),
+            }))
+            .filter((entry) => entry.summary.length > 0);
+
+        if (priorReports.length === 0 && recentJournals.length === 0) {
+            return null;
+        }
+
+        return { priorReports, recentJournals };
+    } catch (error) {
+        console.error("Failed to build AI memory digest:", error);
+        return null;
     }
 }

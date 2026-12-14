@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, ReactNode } from "react";
-import { MdEdit } from "react-icons/md";
+import { Pencil } from "lucide-react";
 import { TradeDialog } from "../trade-dialog";
 import { Trades } from "@/types";
 import { Sheet, SheetContent, SheetTrigger } from "../ui/sheet";
@@ -37,7 +37,7 @@ export default function EditTrade({
                         aria-label={`Edit ${tradeData.symbolName} trade`}
                         className="p-2 md:hover:text-zinc-900 md:hover:bg-zinc-200 rounded-md transition-colors"
                     >
-                        <MdEdit className="w-4 h-4 text-zinc-600 hover:text-zinc-800" aria-hidden="true" />
+                        <Pencil className="w-4 h-4 text-zinc-600 hover:text-zinc-800" aria-hidden="true" />
                     </button>
                 )}
             </SheetTrigger>

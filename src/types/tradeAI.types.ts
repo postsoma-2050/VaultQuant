@@ -36,6 +36,79 @@ export type PortfolioRiskSummary = {
     unpricedPositions?: number;
 };
 
+export type AIAnalyticsOverall = {
+    totalExitEvents: number;
+    totalCampaigns: number;
+    wins: number;
+    losses: number;
+    winRate: number;
+    totalRealizedPnL: number;
+    profitFactor: number | null;
+    avgWin: number | null;
+    avgLoss: number | null;
+};
+
+export type AIAnalyticsDirectionStats = {
+    exitCount: number;
+    winRate: number;
+    totalPnL: number;
+};
+
+export type AIAnalyticsSymbolStats = {
+    symbolName: string;
+    exitCount: number;
+    winRate: number;
+    totalPnL: number;
+};
+
+export type AIAnalyticsStrategyStats = {
+    strategyId: string;
+    strategyName: string;
+    linkedTrades: number;
+    exitCount: number;
+    winRate: number;
+    totalPnL: number;
+    avgRuleAdherencePercent: number | null;
+};
+
+export type AIAnalyticsTimeWindowStats = {
+    window: string;
+    exitCount: number;
+    winRate: number;
+    totalPnL: number;
+};
+
+export type AIAnalyticsSummary = {
+    overall: AIAnalyticsOverall;
+    byDirection: {
+        buy: AIAnalyticsDirectionStats;
+        sell: AIAnalyticsDirectionStats;
+    };
+    bySymbol: {
+        topWinners: AIAnalyticsSymbolStats[];
+        topLosers: AIAnalyticsSymbolStats[];
+    };
+    byStrategy: AIAnalyticsStrategyStats[];
+    byTimeWindow: AIAnalyticsTimeWindowStats[];
+};
+
+export type AIMemoryDigest = {
+    priorReports: {
+        createdAt: string;
+        riskFlags: string[];
+        keyObservation: string;
+    }[];
+    recentJournals: {
+        date: string;
+        summary: string;
+    }[];
+};
+
+export type AIConversationMessage = {
+    role: "user" | "assistant";
+    content: string;
+};
+
 export type AIPayload = {
     openPositions: OpenPositionPayload[];
     portfolioSummary: PortfolioRiskSummary;
@@ -53,6 +126,8 @@ export type AIPayload = {
     // Trade metadata includes recorded rules, notes and the full event ledger.
     trades: Trades[];
     strategies: Strategy[];
+    analyticsSummary?: AIAnalyticsSummary;
+    memoryDigest?: AIMemoryDigest;
     capturedAt: string;
 };
 

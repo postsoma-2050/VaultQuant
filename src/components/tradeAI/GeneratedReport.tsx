@@ -1,10 +1,10 @@
 "use client";
 
-import React, { Dispatch, SetStateAction, useState, useRef } from "react";
+import React, { Dispatch, SetStateAction, useState, useRef, useEffect, useMemo } from "react";
 import { ReportCard } from "./ReportCard";
-import { ArrowUp, Loader2 } from "lucide-react";
+import { ArrowUp, Loader2, Square } from "lucide-react";
 
-import { Category, ReportType } from "@/types/tradeAI.types";
+import { AIConversationMessage, Category, ReportType } from "@/types/tradeAI.types";
 import { toast } from "sonner";
 import AutoResizeTextarea from "@/features/archive/AutoResizeTextarea";
 import { getReportContext } from "@/features/ai/buildAIContext";
@@ -17,6 +17,49 @@ type GeneratedReportType = {
     aiStatus?: "idle" | "loading" | "ready" | "error";
     aiError?: string | null;
 };
+
+const ALL_CATEGORIES: Category[] = ["moneyManagement", "instruments", "timeManagement"];
+
+const CATEGORY_STARTER_PROMPTS: Record<Category, string[]> = {
+    moneyManagement: [
+        "Which current open position carries the biggest unrealized loss?",
+        "How should I adjust my risk-reward ratio based on my win rate?",
+        "Compare my long vs short realized expectancy",
+    ],
+    instruments: [
+        "Why did my worst losing symbols lose money?",
+        "Review my active holdings and concentration risk",
+        "Which assets gave me the cleanest risk-adjusted edge?",
+    ],
+    timeManagement: [
+        "Which 3-hour window shows my best execution edge?",
+        "Where am I breaking my strategy checklist most?",
+        "Connect my recent journal notes to my weak sessions",
+    ],
+};
+
+function buildCrossCategorySummary(report: ReportType, activeCategory: Category): string | undefined {
+    const sections: string[] = [];
+    for (const cat of ALL_CATEGORIES) {
+        if (cat === activeCategory) continue;
+        const items = report[cat];
+        if (!items || items.length === 0) continue;
+        const snippet = items
+            .map((entry) => `${entry.roleLabel ?? (entry.type === "user" ? "Trader" : "Analysis")}: ${entry.content.join(" ")}`)
+            .map((line) => (line.length > 350 ? `${line.slice(0, 350)}…` : line))
+            .join(" | ");
+        if (snippet) {
+            sections.push(`[${cat}] ${snippet}`);
+        }
+    }
+    return sections.length > 0 ? sections.join("\n") : undefined;
+}
+
+declare module "@/types/tradeAI.types" {
+    interface dialogWindowType {
+        roleLabel?: string;
+    }
+}
 
 export default function GeneratedReport({
     report,
@@ -34,12 +77,45 @@ export default function GeneratedReport({
     >({});
 
     const pendingCategories = useRef(new Set<Category>());
+    const abortControllersRef = useRef<Partial<Record<Category, AbortController>>>({});
+    const scrollContainerRef = useRef<HTMLDivElement>(null);
 
     const [loading, setLoading] = useState({
         moneyManagement: false,
         instruments: false,
         timeManagement: false,
     });
+
+    // Reset scroll position to top when switching report categories
+    useEffect(() => {
+        if (scrollContainerRef.current) {
+            scrollContainerRef.current.scrollTop = 0;
+        }
+    }, [selectCategory]);
+
+    // Abort in-flight follow-up requests if component unmounts
+    useEffect(() => {
+        const controllers = abortControllersRef.current;
+        return () => {
+            Object.values(controllers).forEach((ctrl) => ctrl?.abort());
+        };
+    }, []);
+
+    const starterPrompts = useMemo(() => {
+        const hasOpenPositions = Boolean(
+            (report?.openPositions && report.openPositions.length > 0) ||
+            (report?.portfolioSummary && report.portfolioSummary.totalOpenPositions > 0)
+        );
+        const prompts = [...CATEGORY_STARTER_PROMPTS[selectCategory]];
+        if (selectCategory === "moneyManagement" && !hasOpenPositions) {
+            prompts[0] = "Calculate the minimum R:R ratio I need to stay profitable";
+        }
+        return prompts;
+    }, [selectCategory, report?.openPositions, report?.portfolioSummary]);
+
+    const handleCancelFollowUp = (category: Category) => {
+        abortControllersRef.current[category]?.abort();
+    };
 
     const handleFollowUpQuestionSubmit = async (
         e: React.FormEvent<HTMLFormElement> | React.KeyboardEvent<HTMLTextAreaElement>
@@ -55,6 +131,9 @@ export default function GeneratedReport({
         const previousCategoryReport = report?.[categoryBeforeRequest];
         if (!report || !previousCategoryReport || pendingCategories.current.has(categoryBeforeRequest)) return;
         pendingCategories.current.add(categoryBeforeRequest);
+
+        const controller = new AbortController();
+        abortControllersRef.current[categoryBeforeRequest] = controller;
 
         setFollowUpQuestionInput("");
         setFollowUpErrors((prev) => ({
@@ -72,16 +151,29 @@ export default function GeneratedReport({
                 [categoryBeforeRequest]: true,
             }));
 
+            const conversationHistory: AIConversationMessage[] = previousCategoryReport
+                .map((entry) => ({
+                    role: (entry.type === "user" ? "user" : "assistant") as "user" | "assistant",
+                    content: entry.content.join("\n"),
+                }))
+                .filter((turn) => turn.content.trim() !== "")
+                .slice(-12);
+
+            const crossCategorySummary = buildCrossCategorySummary(report, categoryBeforeRequest);
+
             const res = await fetch("/api/follow-up-claude", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
                 },
+                signal: controller.signal,
                 body: JSON.stringify({
                     ...getReportContext(report),
                     category: categoryBeforeRequest,
                     followUpQuestion: tempQuestionStorage,
                     prevResponse: JSON.stringify(previousCategoryReport),
+                    conversationHistory,
+                    ...(crossCategorySummary ? { crossCategorySummary } : {}),
                 }),
             });
 
@@ -114,6 +206,10 @@ export default function GeneratedReport({
                 };
             });
         } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") {
+                setFollowUpQuestionInput((prev) => prev || tempQuestionStorage);
+                return;
+            }
             console.error(error);
             const message =
                 error instanceof Error
@@ -125,6 +221,7 @@ export default function GeneratedReport({
             }));
             toast.error(message);
         } finally {
+            delete abortControllersRef.current[categoryBeforeRequest];
             pendingCategories.current.delete(categoryBeforeRequest);
             setPendingQuestions((prev) => {
                 const next = { ...prev };
@@ -140,15 +237,17 @@ export default function GeneratedReport({
 
     const activeFollowUpError = followUpErrors[selectCategory] ?? null;
     const activePendingQuestion = pendingQuestions[selectCategory] ?? null;
+    const isActiveLoading = loading[selectCategory];
 
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pb-6 pt-2 md:px-8">
+            <div ref={scrollContainerRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pb-6 pt-2 md:px-8">
                 {report && report[selectCategory] ? (
                     <ReportCard
                         items={report[selectCategory]}
-                        loading={loading[selectCategory]}
+                        loading={isActiveLoading}
                         pendingQuestion={activePendingQuestion}
+                        categoryKey={selectCategory}
                     />
                 ) : (
                     <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-zinc-200 px-6 text-center text-sm text-zinc-600">
@@ -157,8 +256,8 @@ export default function GeneratedReport({
                         ) : selectCategory === "timeManagement" &&
                           (aiStatus === "loading" || aiStatus === "idle") ? (
                             <>
-                                <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
-                                <p>Generating AI time-management analysis...</p>
+                                <Loader2 className="h-5 w-5 animate-spin text-zinc-500" aria-hidden="true" />
+                                <p>Generating AI time-management analysis…</p>
                             </>
                         ) : selectCategory === "timeManagement" &&
                           aiStatus === "error" ? (
@@ -189,6 +288,21 @@ export default function GeneratedReport({
                         {activeFollowUpError}
                     </p>
                 )}
+                {!isActiveLoading && report[selectCategory] && (
+                    <div className="mx-auto mb-2 flex max-w-4xl flex-wrap items-center gap-1.5">
+                        <span className="text-xs text-zinc-500 mr-1">Try asking:</span>
+                        {starterPrompts.map((prompt) => (
+                            <button
+                                key={prompt}
+                                type="button"
+                                onClick={() => setFollowUpQuestionInput(prompt)}
+                                className="rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
+                            >
+                                {prompt}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <form
                     onSubmit={handleFollowUpQuestionSubmit}
                     className="relative mx-auto flex max-w-4xl items-center">
@@ -199,30 +313,39 @@ export default function GeneratedReport({
                         onKeyDown={(e) => {
                             if (e.key === "Enter" && !e.shiftKey) {
                                 e.preventDefault();
-                                if (!loading[selectCategory] && followUpQuestionInput.trim() !== "") {
+                                if (!isActiveLoading && followUpQuestionInput.trim() !== "") {
                                     handleFollowUpQuestionSubmit(e);
                                 }
                             }
                         }}
-                        placeholder="Ask a follow-up question..."
-                        className="max-h-32 w-full resize-none rounded-lg border border-zinc-200 bg-zinc-50 py-2.5 pl-3 pr-12 text-sm text-zinc-800 transition-colors placeholder:text-zinc-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-zinc-400"
+                        placeholder="Ask a follow-up question in any language…"
+                        className="max-h-32 w-full resize-none rounded-lg border border-zinc-200 bg-zinc-50 py-2.5 pl-3 pr-12 text-sm text-zinc-800 transition-colors placeholder:text-zinc-500 focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
                     />
 
-                    <button
-                        type="submit"
-                        aria-label="Send follow-up question"
-                        disabled={
-                            loading[selectCategory] || !report[selectCategory] ||
-                            followUpQuestionInput.trim() === ""
-                        }
-                        className="absolute right-2 rounded-md bg-zinc-900 p-2 text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40">
-                        {loading[selectCategory] ? (
-                            <Loader2 size={16} className="animate-spin" />
-                        ) : (
-                            <ArrowUp size={16} />
-                        )}
-                    </button>
+                    {isActiveLoading ? (
+                        <button
+                            type="button"
+                            aria-label="Stop generating response"
+                            title="Stop"
+                            onClick={() => handleCancelFollowUp(selectCategory)}
+                            className="absolute right-2 inline-flex h-8 w-8 items-center justify-center rounded-md bg-rose-600 text-white transition-colors hover:bg-rose-700"
+                        >
+                            <Square size={12} className="fill-current" aria-hidden="true" />
+                        </button>
+                    ) : (
+                        <button
+                            type="submit"
+                            aria-label="Send follow-up question"
+                            disabled={!report[selectCategory] || followUpQuestionInput.trim() === ""}
+                            className="absolute right-2 inline-flex h-8 w-8 items-center justify-center rounded-md bg-zinc-900 text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                            <ArrowUp size={16} aria-hidden="true" />
+                        </button>
+                    )}
                 </form>
+                <p className="mx-auto mt-1.5 max-w-4xl text-xs text-zinc-500">
+                    AI insights are for trade review only — verify figures against your ledger.
+                </p>
             </div>
             )}
         </div>

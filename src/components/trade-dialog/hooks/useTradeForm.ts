@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -23,6 +23,7 @@ import {
 import { setIsDialogOpen } from "@/redux/slices/calendarSlice";
 import { updateTradeInFilteredList } from "@/redux/slices/historyPageSlice";
 import { Trades } from "@/types";
+import { normalizeYahooTicker } from "@/features/symbols/symbolSuggest";
 import { getAllTradeRecords } from "@/server/actions/trades";
 
 interface UseTradeFormProps {
@@ -75,8 +76,14 @@ function recoverInitialBaseline(trade: Trades): { quantity: string; entryPrice: 
 
 export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestClose }: UseTradeFormProps) => {
     const recoveredBaseline = editMode && existingTrade ? recoverInitialBaseline(existingTrade) : null;
-    const [openDate, setOpenDate] = useState<Date>();
-    const [closeDate, setCloseDate] = useState<Date>();
+    const [openDate, setOpenDate] = useState<Date | undefined>(() => {
+        if (editMode && existingTrade?.openDate) return new Date(existingTrade.openDate);
+        if (day && !editMode) return day.toDate();
+        return undefined;
+    });
+    const [closeDate, setCloseDate] = useState<Date | undefined>(() =>
+        editMode && existingTrade?.closeDate ? new Date(existingTrade.closeDate) : undefined
+    );
     const [symbolLabels, setSymbolLabels] = useState<string[]>([]);
     const [submittingTrade, setSubmittingTrade] = useState(false);
     const [selectedStrategyId, setSelectedStrategyId] = useState<string>("");
@@ -85,6 +92,14 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
     const [validationState, setValidationState] = useState<"idle" | "validating" | "valid" | "invalid">("idle");
     const [validationPrice, setValidationPrice] = useState<number | undefined>(undefined);
     const [bypassValidation, setBypassValidation] = useState(editMode);
+    const preVerifiedRef = useRef<{ symbol: string; price: number } | null>(null);
+
+    const acceptVerifiedSymbol = useCallback((symbol: string, price: number) => {
+        preVerifiedRef.current = { symbol: normalizeYahooTicker(symbol), price };
+        setValidationState("valid");
+        setValidationPrice(price);
+        setBypassValidation(false);
+    }, []);
 
     const router = useRouter();
     const dispatch = useAppDispatch();
@@ -120,7 +135,7 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
             rating: existingTrade.rating || 0,
         } : {
             positionType: "buy",
-            openDate: undefined,
+            openDate: day && !editMode ? day.format("YYYY-MM-DD") : undefined,
             openTime: dayjs().format("HH:mm"),
             closeDate: "",
             closeTime: "",
@@ -208,7 +223,7 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
         const hasCloseDate = Boolean(tradeData.closeDate && tradeData.closeDate.trim() !== "");
         const baseData = {
             ...tradeData,
-            symbolName: tradeData.symbolName.trim().toUpperCase(),
+            symbolName: normalizeYahooTicker(tradeData.symbolName),
             openTime: tradeData.openTime?.trim() || dayjs().format("HH:mm"),
         };
         if (hasCloseDate && (!baseData.closeTime || baseData.closeTime.trim() === "")) {
@@ -433,6 +448,20 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
             return;
         }
 
+        if (/[^\x00-\x7F]|\s/.test(trimmed)) {
+            setValidationState("idle");
+            setValidationPrice(undefined);
+            return;
+        }
+
+        const canonical = normalizeYahooTicker(trimmed);
+        if (preVerifiedRef.current && preVerifiedRef.current.symbol === canonical) {
+            setValidationState("valid");
+            setValidationPrice(preVerifiedRef.current.price);
+            preVerifiedRef.current = null;
+            return;
+        }
+
         if (editMode && trimmed.toUpperCase() === (existingTrade?.symbolName || "").trim().toUpperCase()) {
             setBypassValidation(true);
         }
@@ -471,12 +500,19 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
     }, [symbolName, editMode, existingTrade?.symbolName]);
 
     // Effects
+    const dayKey = day && !editMode ? day.format("YYYY-MM-DD") : undefined;
+
     useEffect(() => {
-        if (day && !editMode) {
-            const convertedDate = day.toDate().toISOString();
-            form.setValue("openDate", convertedDate);
-            setOpenDate(day.toDate());
+        if (dayKey && !editMode && day) {
+            const currentOpenDate = form.getValues("openDate");
+            if (!currentOpenDate) {
+                form.setValue("openDate", dayKey, { shouldDirty: false });
+                setOpenDate(day.toDate());
+            }
         }
+    }, [dayKey, day, editMode, form]);
+
+    useEffect(() => {
         if (trades) {
             setSymbolLabels([
                 ...new Set(
@@ -486,7 +522,7 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
                 ),
             ])
         }
-    }, [day, trades, editMode, form]);
+    }, [trades]);
 
     // Initialize edit mode data
     useEffect(() => {
@@ -541,6 +577,7 @@ export const useTradeForm = ({ editMode = false, existingTrade, day, onRequestCl
         setValidationPrice,
         bypassValidation,
         setBypassValidation,
+        acceptVerifiedSymbol,
 
         // Dates
         openDate,

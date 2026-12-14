@@ -9,9 +9,10 @@ import {
     getDataForSummaryChartGridPageOne,
     getOtherDataForGridPageOne,
 } from "@/features/statistics/getDataForSummary";
-import { useAppSelector } from "@/redux/store";
+import { useAppDispatch, useAppSelector } from "@/redux/store";
+import { changeLocalCapital } from "@/redux/slices/statisticsSlice";
 import { getCapital } from "@/server/actions/user";
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useMarketPrices } from "@/hooks/useMarketPrices";
 import { getAnalyticsRange, type RangeKey } from "@/features/statistics/analyticsRange";
 
@@ -30,10 +31,42 @@ function getRangeLabel(range: RangeKey) {
 }
 
 export default function Page() {
+    const dispatch = useAppDispatch();
     const [start, setStart] = useState<string | undefined>();
     const [capitalStatus, setCapitalStatus] = useState<"loading" | "ready" | "error">("loading");
     const [isSwitchChartsActive, setIsSwitchChartsActive] = useState(false);
     const [range, setRange] = useState<RangeKey>("ALL");
+    const [urlHydrated, setUrlHydrated] = useState(false);
+    const hasHydratedUrl = useRef(false);
+
+    useEffect(() => {
+        if (typeof window === "undefined" || hasHydratedUrl.current) return;
+        hasHydratedUrl.current = true;
+        const params = new URLSearchParams(window.location.search);
+        const viewParam = params.get("view");
+        if (viewParam === "details") setIsSwitchChartsActive(true);
+        else if (viewParam === "summary") setIsSwitchChartsActive(false);
+
+        const rangeParam = params.get("range");
+        if (rangeParam && RANGE_OPTIONS.some((opt) => opt.value === rangeParam)) {
+            setRange(rangeParam as RangeKey);
+        }
+        setUrlHydrated(true);
+    }, []);
+
+    useEffect(() => {
+        if (!urlHydrated || typeof window === "undefined") return;
+        const params = new URLSearchParams(window.location.search);
+        if (isSwitchChartsActive) params.set("view", "details");
+        else params.delete("view");
+
+        if (range !== "ALL") params.set("range", range);
+        else params.delete("range");
+
+        const qs = params.toString();
+        const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+        window.history.replaceState(null, "", nextUrl);
+    }, [urlHydrated, isSwitchChartsActive, range]);
 
 
     const allTrades = useAppSelector((state) => state.tradeRecords.listOfTrades);
@@ -143,6 +176,7 @@ export default function Page() {
             const response = await getCapital();
             if (typeof response === "string") {
                 setStart(response);
+                dispatch(changeLocalCapital(response));
                 setCapitalStatus("ready");
             } else if (response && typeof response === "object" && "error" in response) {
                 setCapitalStatus("error");
@@ -152,8 +186,10 @@ export default function Page() {
             }
         } catch {
             setCapitalStatus("error");
+        } finally {
+            // keep ready/error state
         }
-    }, []);
+    }, [dispatch]);
 
     useEffect(() => {
         fetchCapital();
@@ -176,12 +212,7 @@ export default function Page() {
             {/* Account Overview Metrics Grid */}
             <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                    <div>
-                        <h1 className="text-2xl font-semibold text-zinc-900 tracking-tight">Statistics</h1>
-                        <p className="text-xs text-zinc-600 mt-0.5">
-                            Account overview · selected symbols · all dates
-                        </p>
-                    </div>
+                    <h1 className="text-2xl font-semibold text-zinc-900 tracking-tight text-balance">Statistics</h1>
                 </div>
                 {accountOverview.unpricedOpenLots > 0 && (
                     <p className="text-xs text-amber-800">
@@ -202,7 +233,7 @@ export default function Page() {
                         </div>
                     ) : capitalStatus === "loading" && startValueToUse === undefined ? (
                         <div role="status" className="rounded-lg border border-zinc-200 bg-white px-4 py-6 text-xs text-zinc-500">
-                            Loading account overview...
+                            Loading account overview…
                         </div>
                     ) : (
                         <OdometerConditionalRendering
@@ -225,7 +256,7 @@ export default function Page() {
                         type="button"
                         onClick={() => setIsSwitchChartsActive(false)}
                         aria-pressed={!isSwitchChartsActive}
-                        className={`pb-3 text-sm font-semibold transition-all relative ${
+                        className={`pb-3 text-sm font-semibold transition-colors relative ${
                             !isSwitchChartsActive
                                 ? "text-zinc-900 font-bold"
                                 : "text-zinc-600 hover:text-zinc-900"
@@ -240,7 +271,7 @@ export default function Page() {
                         type="button"
                         onClick={() => setIsSwitchChartsActive(true)}
                         aria-pressed={isSwitchChartsActive}
-                        className={`pb-3 text-sm font-semibold transition-all relative ${
+                        className={`pb-3 text-sm font-semibold transition-colors relative ${
                             isSwitchChartsActive
                                 ? "text-zinc-900 font-bold"
                                 : "text-zinc-600 hover:text-zinc-900"

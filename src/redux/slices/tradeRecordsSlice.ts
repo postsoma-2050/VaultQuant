@@ -93,6 +93,19 @@ const tradeRecordsSlice = createSlice({
                 }
             }
         },
+        clearDeletedStrategyFromTrades: (state, action) => {
+            const { strategyId } = action.payload;
+            if (!strategyId || state.listOfTrades === null) return;
+            state.listOfTrades = state.listOfTrades.map((trade) =>
+                trade.strategyId === strategyId
+                    ? {
+                        ...trade,
+                        strategyId: undefined,
+                        strategyName: "",
+                    }
+                    : trade
+            );
+        },
         setInitialMonthViewSummary: (state, action) => {
             state.monthViewSummary = action.payload;
         },
@@ -187,6 +200,7 @@ export const {
     updateListOfTrades,
     removeRecordFromListOfTrades,
     updateTradeInList,
+    clearDeletedStrategyFromTrades,
     setInitialMonthViewSummary,
     setMonthViewSummary,
     setInitialYearViewSummary,

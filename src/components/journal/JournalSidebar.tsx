@@ -150,10 +150,12 @@ export function JournalSidebar({ dates }: JournalSidebarProps) {
                     Write Today&apos;s Entry
                 </Link>
                 <div className="relative mb-4 px-1.5">
-                    <Search className="absolute left-3.5 top-2.5 h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+                    <Search className="absolute left-3.5 top-2.5 h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
                     <Input
                         aria-label="Search journal entries"
-                        placeholder="Search entries..."
+                        placeholder="Search entries…"
+                        spellCheck={false}
+                        autoComplete="off"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         className="pl-8 h-8 text-xs focus-visible:ring-zinc-400 bg-white"
@@ -174,7 +176,7 @@ export function JournalSidebar({ dates }: JournalSidebarProps) {
                                 <ChevronRight
                                     aria-hidden="true"
                                     className={cn(
-                                        "h-4 w-4 mr-1 text-zinc-400 transition-transform",
+                                        "h-4 w-4 mr-1 text-zinc-500 transition-transform",
                                         isYearExpanded && "rotate-90"
                                     )}
                                 />
@@ -197,7 +199,7 @@ export function JournalSidebar({ dates }: JournalSidebarProps) {
                                                     <ChevronRight
                                                         aria-hidden="true"
                                                         className={cn(
-                                                            "h-3.5 w-3.5 mr-1 text-zinc-400 transition-transform",
+                                                            "h-3.5 w-3.5 mr-1 text-zinc-500 transition-transform",
                                                             isMonthExpanded && "rotate-90"
                                                         )}
                                                     />
@@ -274,7 +276,7 @@ export function JournalSidebar({ dates }: JournalSidebarProps) {
                             variant="outline"
                             className="w-full justify-start text-left font-normal text-sm"
                         >
-                            <CalendarIcon className="mr-2 h-4 w-4 text-zinc-400" aria-hidden="true" />
+                            <CalendarIcon className="mr-2 h-4 w-4 text-zinc-500" aria-hidden="true" />
                             Select day
                         </Button>
                     </PopoverTrigger>

@@ -8,6 +8,7 @@ type documentState = {
     };
     yearView: number | undefined;
     isDialogOpen: { [key: string]: boolean };
+    showUSCalendar: boolean;
 };
 
 const initialState: documentState = {
@@ -15,6 +16,7 @@ const initialState: documentState = {
     monthView: { month: undefined, year: undefined },
     yearView: undefined,
     isDialogOpen: {},
+    showUSCalendar: true,
 };
 
 const calendarSlice = createSlice({
@@ -36,10 +38,18 @@ const calendarSlice = createSlice({
             const { key, value } = action.payload;
             state.isDialogOpen[key] = value;
         },
+        setShowUSCalendar: (state, action) => {
+            state.showUSCalendar = action.payload;
+        },
     },
 });
 
-export const { setCalendarType, setMonthView, setYearView, setIsDialogOpen } =
-    calendarSlice.actions;
+export const {
+    setCalendarType,
+    setMonthView,
+    setYearView,
+    setIsDialogOpen,
+    setShowUSCalendar,
+} = calendarSlice.actions;
 
 export default calendarSlice.reducer;

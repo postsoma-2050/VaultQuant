@@ -7,14 +7,19 @@ export const ReportCard = ({
     items,
     loading,
     pendingQuestion,
+    categoryKey,
 }: {
     items: dialogWindowType[];
     loading: boolean;
     pendingQuestion?: string | null;
+    categoryKey?: string;
 }) => {
     return (
         <div className="relative mx-auto w-full max-w-3xl">
-            <AutoScrollDiv scrollKey={`${items.length}-${pendingQuestion ?? ""}-${loading}`}>
+            <AutoScrollDiv
+                categoryKey={categoryKey}
+                scrollKey={`${items.length}-${pendingQuestion ?? ""}-${loading}`}
+            >
                 {items.map((item, index) => {
                     if (item.type === "user") {
                         return (
@@ -59,17 +64,24 @@ export const ReportCard = ({
 interface AutoScrollDivProps {
     children: ReactNode;
     scrollKey: string;
+    categoryKey?: string;
 }
 
 const AutoScrollDiv: React.FC<AutoScrollDivProps> = ({
     children,
     scrollKey,
+    categoryKey,
 }) => {
     const bottomRef = useRef<HTMLDivElement>(null);
+    const prevCategoryRef = useRef(categoryKey);
 
     useEffect(() => {
+        if (prevCategoryRef.current !== categoryKey) {
+            prevCategoryRef.current = categoryKey;
+            return;
+        }
         bottomRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
-    }, [scrollKey]);
+    }, [scrollKey, categoryKey]);
 
     return (
         <div className="pb-6">

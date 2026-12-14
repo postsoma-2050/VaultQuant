@@ -82,7 +82,7 @@ export default function ImportExportModal({ isOpen, onClose }: ImportExportModal
         setClearExisting(false);
         setArmedReplace(false);
         setIsLoading(true);
-        setProgressStatus("Validating import file...");
+        setProgressStatus("Validating import file…");
 
         try {
             const preview = await previewSession.prepare(request, selectedFile, previewImportAction);
@@ -147,13 +147,13 @@ export default function ImportExportModal({ isOpen, onClose }: ImportExportModal
         }
 
         setIsLoading(true);
-        setProgressStatus("Importing records...");
+        setProgressStatus("Importing records…");
 
         try {
             const result = await importTradesAction(prepared.content, prepared.fileType, clearExisting);
 
             if (result.success) {
-                setProgressStatus("Refreshing workspace data...");
+                setProgressStatus("Refreshing workspace data…");
                 
                 const [updatedTrades, updatedStrategies] = await Promise.all([
                     getAllTradeRecords(),
@@ -204,7 +204,7 @@ export default function ImportExportModal({ isOpen, onClose }: ImportExportModal
     const handleExportCSV = async () => {
         try {
             setIsLoading(true);
-            setProgressStatus("Preparing CSV export...");
+            setProgressStatus("Preparing CSV export…");
             const csvContent = await exportTradesCSVAction();
             const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
             const url = URL.createObjectURL(blob);
@@ -228,7 +228,7 @@ export default function ImportExportModal({ isOpen, onClose }: ImportExportModal
     const handleExportJSON = async () => {
         try {
             setIsLoading(true);
-            setProgressStatus("Preparing full JSON backup...");
+            setProgressStatus("Preparing full JSON backup…");
             const jsonContent = await exportFullBackupAction();
             const blob = new Blob([jsonContent], { type: "application/json;charset=utf-8;" });
             const url = URL.createObjectURL(blob);
@@ -274,9 +274,9 @@ export default function ImportExportModal({ isOpen, onClose }: ImportExportModal
                         </div>
                         <div>
                             <DialogTitle className="font-semibold text-base text-zinc-900">
-                                Import &amp; Backup Restore
+                                Import &amp; Export
                             </DialogTitle>
-                            <DialogDescription className="text-xs text-zinc-500 mt-0.5">
+                            <DialogDescription className="sr-only">
                                 CSV trade import or full JSON workspace restore
                             </DialogDescription>
                         </div>
@@ -284,7 +284,7 @@ export default function ImportExportModal({ isOpen, onClose }: ImportExportModal
                 </DialogHeader>
 
                 {/* Tabs */}
-                <div role="tablist" aria-label="Import and export mode" className="shrink-0 flex border-b border-zinc-200 px-6 pt-2 bg-white">
+                <div role="tablist" aria-label="Import and export mode" className="shrink-0 flex border-b border-zinc-200 px-6 pt-1 bg-zinc-50/50">
                     <button
                         type="button"
                         role="tab"
@@ -296,7 +296,7 @@ export default function ImportExportModal({ isOpen, onClose }: ImportExportModal
                                 ? "border-zinc-900 text-zinc-900"
                                 : "border-transparent text-zinc-500 hover:text-zinc-800"
                         }`}>
-                        Import / Restore
+                        Import
                     </button>
                     <button
                         type="button"
@@ -524,7 +524,7 @@ export default function ImportExportModal({ isOpen, onClose }: ImportExportModal
                             {isLoading && (
                                 <div role="status" className="flex items-center gap-3 p-3 bg-zinc-100 rounded-lg text-xs text-zinc-700">
                                     <Loader2 className="w-4 h-4 animate-spin text-zinc-700" aria-hidden="true" />
-                                    <span>{progressStatus || "Working..."}</span>
+                                    <span>{progressStatus || "Working…"}</span>
                                 </div>
                             )}
                         </div>
@@ -537,7 +537,7 @@ export default function ImportExportModal({ isOpen, onClose }: ImportExportModal
                             {isLoading && (
                                 <div role="status" className="flex items-center gap-3 p-3 bg-zinc-100 rounded-lg text-xs text-zinc-700">
                                     <Loader2 className="w-4 h-4 animate-spin text-zinc-700" aria-hidden="true" />
-                                    <span>{progressStatus || "Exporting..."}</span>
+                                    <span>{progressStatus || "Exporting…"}</span>
                                 </div>
                             )}
 
@@ -549,7 +549,7 @@ export default function ImportExportModal({ isOpen, onClose }: ImportExportModal
                                     className="p-5 border border-zinc-200 hover:border-zinc-900 rounded-lg bg-white text-left transition-colors group flex flex-col justify-between h-32 cursor-pointer disabled:opacity-60">
                                     <div className="flex items-center justify-between">
                                         <FileText className="w-6 h-6 text-emerald-700" aria-hidden="true" />
-                                        <Download className="w-4 h-4 text-zinc-400 group-hover:text-zinc-900 transition-colors" aria-hidden="true" />
+                                        <Download className="w-4 h-4 text-zinc-500 group-hover:text-zinc-900 transition-colors" aria-hidden="true" />
                                     </div>
                                     <div>
                                         <h4 className="font-semibold text-sm text-zinc-900">
@@ -568,7 +568,7 @@ export default function ImportExportModal({ isOpen, onClose }: ImportExportModal
                                     className="p-5 border border-zinc-200 hover:border-zinc-900 rounded-lg bg-white text-left transition-colors group flex flex-col justify-between h-32 cursor-pointer disabled:opacity-60">
                                     <div className="flex items-center justify-between">
                                         <FileText className="w-6 h-6 text-blue-700" aria-hidden="true" />
-                                        <Download className="w-4 h-4 text-zinc-400 group-hover:text-zinc-900 transition-colors" aria-hidden="true" />
+                                        <Download className="w-4 h-4 text-zinc-500 group-hover:text-zinc-900 transition-colors" aria-hidden="true" />
                                     </div>
                                     <div>
                                         <h4 className="font-semibold text-sm text-zinc-900">

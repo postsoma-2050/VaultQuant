@@ -123,12 +123,12 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
 
     const performanceMetrics = [
         {
-            label: "Win Rate",
+            label: "Win rate",
             value: metrics.totalTrades === 0 ? "—" : `${metrics.winRate.toFixed(1)}%`,
             valueClassName: metrics.totalTrades === 0 ? "text-zinc-500" : "text-zinc-900",
         },
         {
-            label: "Profit Factor",
+            label: "Profit factor",
             value: profitFactorLabel,
             valueClassName:
                 metrics.profitFactor === null
@@ -145,7 +145,7 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
             valueClassName: metrics.totalTrades === 0 ? "text-zinc-500" : getPnlTone(metrics.totalRealizedPnl),
         },
         {
-            label: "Exit Events",
+            label: "Exit events",
             value: metrics.totalTrades.toLocaleString("en-US"),
             valueClassName: "text-zinc-900",
         },
@@ -163,12 +163,9 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
                     <h3 className="text-[13px] font-medium text-zinc-800">
                         Performance
                     </h3>
-                    <span className="text-xs text-zinc-500 tabular-nums">
-                        {metrics.totalTrades} exit {metrics.totalTrades === 1 ? "event" : "events"}
-                    </span>
                 </div>
 
-                <div className="grid grid-cols-2 divide-x divide-y divide-zinc-100 sm:grid-cols-3 xl:grid-cols-5 xl:divide-y-0">
+                <div className="grid grid-cols-2 divide-x divide-y divide-zinc-100 sm:grid-cols-3 md:grid-cols-5 md:divide-y-0">
                     {performanceMetrics.map((metric) => (
                         <div key={metric.label} className="min-w-0 px-3 py-2.5">
                             <p className="truncate text-xs font-medium text-zinc-500">
@@ -186,25 +183,25 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
 
             <section className="overflow-hidden rounded-lg border border-zinc-200 bg-white">
                 <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-3 py-2.5">
-                    <h3 className="text-[13px] font-medium text-zinc-800">
+                    <h3 className="text-[13px] font-medium text-zinc-800 shrink-0">
                         Exit events
                     </h3>
-                    <span className="text-xs text-zinc-500">
+                    <span className="min-w-0 truncate text-xs text-zinc-500">
                         {strategy.strategyName}
                     </span>
                 </div>
 
                 {closedEvents.length > 0 ? (
-                    <div tabIndex={0} aria-label="Strategy exit events table" className="max-h-[300px] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400">
+                    <div tabIndex={0} aria-label="Strategy exit events table" className="max-h-[300px] overflow-auto overscroll-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400">
                         <table className="w-full min-w-[620px] table-fixed border-collapse">
                             <thead className="sticky top-0 z-10 bg-zinc-50">
-                                <tr className="border-b border-zinc-200 text-xs font-medium text-zinc-500">
-                                    <th className="w-[20%] px-3 py-2 text-left">Date</th>
-                                    <th className="w-[20%] px-3 py-2 text-left">Symbol</th>
-                                    <th className="w-[12%] px-3 py-2 text-left">Side</th>
-                                    <th className="w-[14%] px-3 py-2 text-right">Qty</th>
-                                    <th className="w-[18%] px-3 py-2 text-right">Realized P&amp;L</th>
-                                    <th className="w-[16%] px-3 py-2 text-right">Close Time</th>
+                                <tr className="border-b border-zinc-200 text-xs font-medium text-zinc-600">
+                                    <th scope="col" className="w-[20%] px-3 py-2 text-left">Date</th>
+                                    <th scope="col" className="w-[20%] px-3 py-2 text-left">Symbol</th>
+                                    <th scope="col" className="w-[12%] px-3 py-2 text-left">Side</th>
+                                    <th scope="col" className="w-[14%] px-3 py-2 text-right">Qty</th>
+                                    <th scope="col" className="w-[18%] px-3 py-2 text-right">Realized P&amp;L</th>
+                                    <th scope="col" className="w-[16%] px-3 py-2 text-right">Close time</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-100">
@@ -219,7 +216,7 @@ export default function StrategyHistory({ strategy }: StrategyHistoryProps) {
                                             <td className="whitespace-nowrap px-3 py-2 font-mono text-zinc-600 tabular-nums">
                                                 {formatCloseDate(ev.date)}
                                             </td>
-                                            <td className="truncate px-3 py-2 font-semibold text-zinc-800">
+                                            <td className="truncate px-3 py-2 font-semibold text-zinc-800" translate="no">
                                                 {ev.symbolName}
                                             </td>
                                             <td className={`px-3 py-2 font-medium ${isLong ? "text-emerald-700" : "text-rose-700"}`}>

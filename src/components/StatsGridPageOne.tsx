@@ -65,16 +65,17 @@ export function StatsGridPageOne({
     otherData: GetOtherDataForGridPageOneResult;
     scopeLabel?: string;
 }) {
-    // Enrich the already-scoped time-series data with drawdown metrics.
-    const { chartPoints, maxDrawdownVal, maxDrawdownPct } = useMemo(() => {
+    // Enrich the already-scoped time-series data with drawdown metrics and monotonic timestamps.
+    const { chartPoints, maxDrawdownPct } = useMemo(() => {
         if (!tradingData || tradingData.length === 0) {
-            return { chartPoints: [], maxDrawdownVal: 0, maxDrawdownPct: 0 };
+            return { chartPoints: [], maxDrawdownPct: 0 };
         }
 
         // Include the capital immediately before the first realized event.
         let peak = tradingData[0].capital - (tradingData[0].pnl ?? 0);
         let maxDD = 0;
         let maxDDPct = 0;
+        let lastTs = -Infinity;
 
         const points = tradingData.map((d) => {
             const currentCap = d.capital;
@@ -90,22 +91,28 @@ export function StatsGridPageOne({
                 maxDDPct = ddPct;
             }
 
+            const rawTs = d.date.getTime();
+            const timestamp = rawTs > lastTs ? rawTs : lastTs + 1;
+            lastTs = timestamp;
+
             return {
                 ...d,
+                timestamp,
+                peak,
                 drawdown: ddVal,
+                drawdownBand: [currentCap, peak] as [number, number],
                 drawdownPctVal: ddPct,
                 drawdownPct: ddPct.toFixed(1) + "%",
                 formattedDate: d.date.toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
-                    year: "2-digit"
+                    year: "2-digit",
                 }),
             };
         });
 
         return {
             chartPoints: points,
-            maxDrawdownVal: maxDD,
             maxDrawdownPct: maxDDPct,
         };
     }, [tradingData]);
@@ -129,19 +136,21 @@ export function StatsGridPageOne({
         const isEmpty = total <= 0;
         return (
             <div className="flex flex-col gap-2">
-                <div className="flex justify-between items-baseline text-xs font-semibold">
-                    <span className="text-zinc-600 font-semibold">{title}</span>
-                    <span className="text-zinc-900 font-bold font-mono tabular-nums">
+                <div className="flex flex-wrap justify-between items-baseline gap-x-2 gap-y-0.5 text-xs font-semibold">
+                    <span className="text-zinc-600 font-semibold whitespace-nowrap">{title}</span>
+                    <span className="text-zinc-900 font-bold font-mono tabular-nums whitespace-nowrap">
                         {isEmpty ? "—" : `${winRate}%`}{" "}
-                        <span className="text-xs text-zinc-500 font-normal font-sans">({total} exit events)</span>
+                        <span className="text-xs text-zinc-500 font-normal font-sans">
+                            ({total} {total === 1 ? "exit event" : "exit events"})
+                        </span>
                     </span>
                 </div>
                 {isEmpty ? (
                     <div className="w-full h-2 rounded-full bg-zinc-200" />
                 ) : (
                     <div className="w-full flex h-2 rounded-full overflow-hidden bg-rose-500/10">
-                        <div className="bg-emerald-600 h-full transition-all duration-500" style={{ width: `${winRate}%` }} />
-                        <div className="bg-rose-600 h-full transition-all duration-500" style={{ width: `${100 - winRate}%` }} />
+                        <div className="bg-emerald-600 h-full transition-[width] duration-500" style={{ width: `${winRate}%` }} />
+                        <div className="bg-rose-600 h-full transition-[width] duration-500" style={{ width: `${100 - winRate}%` }} />
                     </div>
                 )}
             </div>
@@ -230,7 +239,7 @@ export function StatsGridPageOne({
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
                 {/* Equity Curve Panel */}
                 <div className="lg:col-span-3 min-w-0 bg-white rounded-lg border border-zinc-200 p-6 flex flex-col gap-4">
-                    <div className="flex flex-col justify-between gap-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-center gap-3">
                             <div>
                                 <h2 className="text-sm font-semibold text-zinc-900">Equity Curve vs 10% Annual Benchmark</h2>
@@ -242,10 +251,32 @@ export function StatsGridPageOne({
                                 </span>
                             )}
                         </div>
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-600">
+                            <span className="inline-flex items-center gap-1.5">
+                                <span className="h-0.5 w-3.5 bg-zinc-900 inline-block" aria-hidden="true" />
+                                Equity
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                                <span className="h-0 w-3.5 border-t border-dashed border-zinc-500 inline-block" aria-hidden="true" />
+                                10% benchmark
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                                <span className="h-2.5 w-2.5 rounded-xs bg-rose-700/20 border border-rose-700/40 inline-block" aria-hidden="true" />
+                                Drawdown
+                            </span>
+                        </div>
                     </div>
 
                     {/* Chart Frame */}
-                    <div className="h-[clamp(260px,32vh,340px)] min-h-[260px] w-full min-w-0 mt-2">
+                    <div
+                        role="img"
+                        aria-label={
+                            chartPoints.length === 0
+                                ? `Equity curve chart for ${scopeLabel}. No exit events recorded.`
+                                : `Equity curve for ${scopeLabel}. ${chartPoints.length} points, realized P&L ${formatSignedCurrency(periodPnl)}, ending equity $${chartPoints[chartPoints.length - 1].capital.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, max drawdown ${maxDrawdownPct.toFixed(1)}%.`
+                        }
+                        className="h-[clamp(260px,32vh,340px)] min-h-[260px] w-full min-w-0 mt-2"
+                    >
                         {chartPoints.length === 0 ? (
                             <div className="h-full w-full flex items-center justify-center border border-dashed border-zinc-200 rounded-lg text-zinc-500 text-xs">
                                 No exit events recorded in this timeframe
@@ -255,24 +286,35 @@ export function StatsGridPageOne({
                                 <ComposedChart data={chartPoints} margin={{ top: 5, right: 8, left: 6, bottom: 0 }}>
                                     <defs>
                                         <linearGradient id="colorEquity" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#E8472A" stopOpacity={0.1}/>
-                                            <stop offset="95%" stopColor="#E8472A" stopOpacity={0.0}/>
+                                            <stop offset="5%" stopColor="#18181B" stopOpacity={0.12}/>
+                                            <stop offset="95%" stopColor="#18181B" stopOpacity={0.0}/>
                                         </linearGradient>
                                         <linearGradient id="colorDrawdown" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#EF4444" stopOpacity={0.08}/>
-                                            <stop offset="95%" stopColor="#EF4444" stopOpacity={0.0}/>
+                                            <stop offset="5%" stopColor="#BE123C" stopOpacity={0.14}/>
+                                            <stop offset="95%" stopColor="#BE123C" stopOpacity={0.02}/>
                                         </linearGradient>
                                     </defs>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#F4F4F5" />
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#E4E4E7" />
                                     <XAxis
-                                        dataKey="formattedDate"
-                                        stroke="#71717A"
+                                        type="number"
+                                        scale="time"
+                                        dataKey="timestamp"
+                                        domain={["dataMin", "dataMax"]}
+                                        minTickGap={52}
+                                        tickFormatter={(ms) =>
+                                            new Date(ms).toLocaleDateString("en-US", {
+                                                month: "short",
+                                                day: "numeric",
+                                                year: "2-digit",
+                                            })
+                                        }
+                                        stroke="#52525B"
                                         fontSize={12}
                                         tickLine={false}
                                         axisLine={false}
                                     />
                                     <YAxis
-                                        stroke="#71717A"
+                                        stroke="#52525B"
                                         fontSize={12}
                                         width={68}
                                         tickLine={false}
@@ -280,36 +322,29 @@ export function StatsGridPageOne({
                                         domain={['auto', 'auto']}
                                         tickFormatter={formatAxisCurrency}
                                     />
-                                    {/* Secondary hidden Y-Axis to cleanly position Drawdown shading at bottom */}
-                                    <YAxis
-                                        yAxisId="drawdown"
-                                        hide
-                                        domain={[(maxDrawdownVal * 1.5) || -1000, 0]}
-                                    />
                                     <Tooltip content={<CustomTooltip />} />
+                                    {/* Peak-to-equity Drawdown shading */}
+                                    <Area
+                                        type="monotone"
+                                        dataKey="drawdownBand"
+                                        fill="url(#colorDrawdown)"
+                                        stroke="none"
+                                    />
                                     {/* Benchmark Line */}
                                     <Line
                                         type="monotone"
                                         dataKey="sp500"
-                                        stroke="#E5E7EB"
+                                        stroke="#71717A"
                                         strokeWidth={1.5}
                                         dot={false}
                                         strokeDasharray="4 4"
-                                    />
-                                    {/* Drawdown shading */}
-                                    <Area
-                                        yAxisId="drawdown"
-                                        type="monotone"
-                                        dataKey="drawdown"
-                                        fill="url(#colorDrawdown)"
-                                        stroke="none"
                                     />
                                     {/* Main Equity Curve */}
                                     <Area
                                         type="monotone"
                                         dataKey="capital"
                                         fill="url(#colorEquity)"
-                                        stroke="#E8472A"
+                                        stroke="#18181B"
                                         strokeWidth={2}
                                         dot={false}
                                     />
@@ -356,7 +391,7 @@ export function StatsGridPageOne({
                 <div className="bg-white rounded-lg border border-zinc-200 p-5 flex flex-col justify-between gap-2">
                     <div className="flex justify-between items-start">
                         <span className="text-xs text-zinc-600 font-semibold">Long exit events</span>
-                        <Target size={14} className="text-zinc-400" aria-hidden="true" />
+                        <Target size={14} className="text-zinc-500" aria-hidden="true" />
                     </div>
                     <div>
                         <span className="text-2xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
@@ -372,7 +407,7 @@ export function StatsGridPageOne({
                 <div className="bg-white rounded-lg border border-zinc-200 p-5 flex flex-col justify-between gap-2">
                     <div className="flex justify-between items-start">
                         <span className="text-xs text-zinc-600 font-semibold">Short exit events</span>
-                        <Target size={14} className="text-zinc-400" aria-hidden="true" />
+                        <Target size={14} className="text-zinc-500" aria-hidden="true" />
                     </div>
                     <div>
                         <span className="text-2xl font-bold font-mono tabular-nums text-zinc-900 tracking-tight">
@@ -388,7 +423,7 @@ export function StatsGridPageOne({
                 <div className="bg-white rounded-lg border border-zinc-200 p-5 flex flex-col justify-between gap-2">
                     <div className="flex justify-between items-start">
                         <span className="text-xs text-zinc-600 font-semibold">Average hold duration per exit event</span>
-                        <Clock size={14} className="text-zinc-400" aria-hidden="true" />
+                        <Clock size={14} className="text-zinc-500" aria-hidden="true" />
                     </div>
                     <div className="flex flex-col gap-1">
                         <div className="flex justify-between text-xs">
@@ -406,7 +441,7 @@ export function StatsGridPageOne({
                 <div className="bg-white rounded-lg border border-zinc-200 p-5 flex flex-col justify-between gap-2">
                     <div className="flex justify-between items-start">
                         <span className="text-xs text-zinc-600 font-semibold">Consecutive exit events</span>
-                        <Zap size={14} className="text-zinc-400" aria-hidden="true" />
+                        <Zap size={14} className="text-zinc-500" aria-hidden="true" />
                     </div>
                     <div className="flex items-center gap-3">
                         <div className="flex-1 bg-emerald-50 border border-emerald-200 rounded-lg p-2 text-center">

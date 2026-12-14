@@ -43,15 +43,15 @@ export const StrategyTab = ({
     const selectedStrategy = strategies.find(s => s.id === selectedStrategyId);
 
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col divide-y divide-zinc-200/80">
             {/* Strategy Selection */}
-            <div className="border border-zinc-200 rounded-lg p-4">
+            <div className="pb-5">
                 <div className="flex items-center justify-between mb-2">
-                    <Label htmlFor="strategyName" className="text-sm font-medium text-zinc-700">
-                        Select Strategy
+                    <Label htmlFor="strategyName" className="text-xs font-medium text-zinc-700">
+                        Select strategy
                     </Label>
-                    <span className="text-xs text-zinc-400">
-                        optional
+                    <span className="text-xs text-zinc-500">
+                        Optional
                     </span>
                 </div>
                 
@@ -79,13 +79,13 @@ export const StrategyTab = ({
                                 }}
                                 value={selectedStrategy ? selectedStrategy.id : "none"}
                             >
-                                <SelectTrigger id="strategyName" className="w-full text-sm">
+                                <SelectTrigger id="strategyName" className="h-9 w-full text-sm border-zinc-200">
                                     <SelectValue placeholder="Select a strategy" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectGroup>
                                         <SelectItem value="none">
-                                            None (No Strategy)
+                                            None (no strategy)
                                         </SelectItem>
                                         {strategies.map((strategy) => (
                                             <SelectItem
@@ -101,12 +101,12 @@ export const StrategyTab = ({
                     />
                 )}
                 {errors.strategyId && (
-                    <p className="text-red-500 text-xs mt-1">
+                    <p className="text-rose-700 text-xs mt-1">
                         {errors.strategyId.message}
                     </p>
                 )}
                 {errors.strategyName && (
-                    <p className="text-red-500 text-xs mt-1">
+                    <p className="text-rose-700 text-xs mt-1">
                         {errors.strategyName.message}
                     </p>
                 )}
@@ -114,8 +114,8 @@ export const StrategyTab = ({
 
             {/* Strategy Rules */}
             {selectedStrategy && (
-                <div className="border border-zinc-200 rounded-lg p-4">
-                    <h3 className="text-sm font-medium text-zinc-700 mb-3">
+                <div className="pt-5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-3">
                         Checklist for &quot;{selectedStrategy.strategyName}&quot;
                     </h3>
                     <StrategyRules

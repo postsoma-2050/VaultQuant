@@ -267,7 +267,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
         extensions: [
             StarterKit,
             Placeholder.configure({
-                placeholder: "Document trading mindset, market environment, catalysts, and execution lessons...",
+                placeholder: "Document trading mindset, market environment, catalysts, and execution lessons…",
             }),
         ],
         content: initialContent || "",
@@ -501,17 +501,17 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                 onClick={handleSave}
                                 disabled={isSaving || !hasUnsavedChanges}
                                 size="sm"
-                                className="gap-1.5 bg-zinc-900 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800"
+                                className="gap-1.5 bg-zinc-900 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 disabled:border disabled:border-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-500 disabled:opacity-100 disabled:shadow-none"
                             >
                                 {isSaving ? (
                                     <>
                                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        Saving...
+                                        Saving…
                                     </>
                                 ) : (
                                     <>
                                         <Save className="h-3.5 w-3.5" />
-                                        Save Entry
+                                        Save entry
                                     </>
                                 )}
                             </Button>
@@ -550,7 +550,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                     Day executions
                                 </span>
                                 <span className="font-mono tabular-nums">
-                                    {tradesForDay.length} events
+                                    {tradesForDay.length} {tradesForDay.length === 1 ? "event" : "events"}
                                 </span>
                                 <span
                                     className={`font-mono font-medium tabular-nums ${
@@ -561,6 +561,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                             : "text-zinc-700"
                                     }`}
                                 >
+                                    Realized P&amp;L:{" "}
                                     {realizedPnL > 0 ? "+$" : realizedPnL < 0 ? "-$" : "$"}
                                     {Math.abs(realizedPnL).toLocaleString("en-US", {
                                         minimumFractionDigits: 2,
@@ -568,7 +569,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                     })}
                                 </span>
                                 <span className="font-mono tabular-nums">
-                                    {closedCount} exits · {openedCount} entries
+                                    {closedCount} {closedCount === 1 ? "exit" : "exits"} · {openedCount} {openedCount === 1 ? "entry" : "entries"}
                                 </span>
                             </div>
                             {tradesForDay.length > 0 && (
@@ -659,7 +660,9 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                         </BubbleMenu>
                     )}
 
-                    <EditorContent editor={editor} />
+                    <div className="rounded-lg border border-zinc-200/80 bg-white px-5 py-4 transition-colors focus-within:border-zinc-300 [&_.is-editor-empty:first-child::before]:pointer-events-none [&_.is-editor-empty:first-child::before]:float-left [&_.is-editor-empty:first-child::before]:h-0 [&_.is-editor-empty:first-child::before]:text-zinc-500 [&_.is-editor-empty:first-child::before]:content-[attr(data-placeholder)]">
+                        <EditorContent editor={editor} />
+                    </div>
                 </div>
             </div>
 
@@ -674,7 +677,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                         </h2>
                     </div>
                     <span className="font-mono text-xs tabular-nums text-zinc-500">
-                        {tradesForDay.length} events
+                        {tradesForDay.length} {tradesForDay.length === 1 ? "event" : "events"}
                     </span>
                 </div>
 
@@ -706,7 +709,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                             Fills activity
                         </span>
                         <p className="text-sm font-bold font-mono text-zinc-800 tabular-nums mt-1">
-                            {closedCount} exits · {openedCount} entries
+                            {closedCount} {closedCount === 1 ? "exit" : "exits"} · {openedCount} {openedCount === 1 ? "entry" : "entries"}
                         </p>
                     </div>
                 </div>
@@ -840,7 +843,7 @@ export function JournalEditor({ date, initialContent, hasExistingEntry }: Journa
                                 {isDeleting ? (
                                     <>
                                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                                        Deleting...
+                                        Deleting…
                                     </>
                                 ) : (
                                     "Confirm Delete"

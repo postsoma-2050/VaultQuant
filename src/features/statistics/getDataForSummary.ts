@@ -286,15 +286,11 @@ export function getOtherDataForGridPageOne(
         // Using closed counts so Win Rate denominators are consistent
         chartFour: {
             allBuyPositions: closedBuyTrades.length,
-            averageBuyPositionsPerMonth: Math.floor(
-                closedBuyTrades.length / (totalMonthFromFirstTrade || 1)
-            ),
+            averageBuyPositionsPerMonth: formatMonthlyAverage(closedBuyTrades.length, totalMonthFromFirstTrade || 1),
         },
         chartFive: {
             allSellPositions: closedSellTrades.length,
-            averageSellPositionsPerMonth: Math.floor(
-                closedSellTrades.length / (totalMonthFromFirstTrade || 1)
-            ),
+            averageSellPositionsPerMonth: formatMonthlyAverage(closedSellTrades.length, totalMonthFromFirstTrade || 1),
         },
         chartSix: {
             averageTimeInBuyPosition,
@@ -305,6 +301,13 @@ export function getOtherDataForGridPageOne(
             sequenceLost: sequenceProfitLost.lost,
         },
     };
+}
+
+function formatMonthlyAverage(count: number, months: number): number {
+    if (count <= 0) return 0;
+    const raw = count / Math.max(1, months);
+    if (raw < 0.1) return Math.round(raw * 100) / 100;
+    return Math.round(raw * 10) / 10;
 }
 
 function calculateMonthsDifference(openDateString: string, range?: AnalyticsRange) {

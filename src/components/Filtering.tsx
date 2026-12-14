@@ -1,7 +1,7 @@
 "use client";
 
 import { useAppDispatch, useAppSelector } from "@/redux/store";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import {
     Select,
@@ -25,6 +25,24 @@ import { DateRange } from "react-day-picker";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 import { filterTradesBySymbolsAndDate } from "@/features/history/sortTrades";
 import { aggregateOpenPositions } from "@/features/positions/aggregatePositions";
+import { SortByType, TimeframeType } from "@/types";
+
+const VALID_SORTS = new Set<SortByType>(["symbolName", "positionType", "openDate", "closeDate", "result"]);
+const VALID_PERIODS = new Set<TimeframeType>(["allHistory", "today", "thisWeek", "thisMonth"]);
+
+const parseISODateParam = (value: string | null): Date | undefined => {
+    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+    const [y, m, d] = value.split("-").map(Number);
+    const parsed = new Date(y, m - 1, d);
+    return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+};
+
+const toISODateParam = (date: Date): string => {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+};
 
 export default function Filtering({
     isStatisticsPage,
@@ -34,13 +52,63 @@ export default function Filtering({
     const [selectedSymbols, setSelectedSymbols] = useState<string[] | null>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [dateRange, setDateRange] = useState<DateRange | null>(null);
+    const [urlHydrated, setUrlHydrated] = useState(false);
+    const hasHydratedUrl = useRef(false);
 
     const trades = useAppSelector((state) => state.tradeRecords.listOfTrades);
     const sortBy = useAppSelector((state) => state.history.sortBy);
     const timeframe = useAppSelector((state) => state.history.timeframe);
     const activeTab = useAppSelector((state) => state.history.activeTab);
+    const filterResetVersion = useAppSelector((state) => state.history.filterResetVersion);
+    const lastResetVersion = useRef(filterResetVersion);
 
     const dispatch = useAppDispatch();
+
+    // Sync initial URL query params into filter state on mount (no SSR/hydration mismatch).
+    useEffect(() => {
+        if (typeof window === "undefined" || hasHydratedUrl.current) return;
+        hasHydratedUrl.current = true;
+        const params = new URLSearchParams(window.location.search);
+
+        const symbolsParam = params.get("symbols");
+        if (symbolsParam !== null) {
+            setSelectedSymbols(symbolsParam === "" ? [] : symbolsParam.split(",").filter(Boolean));
+        }
+
+        if (!isStatisticsPage) {
+            const tabParam = params.get("tab");
+            if (tabParam === "closed") dispatch(setActiveTab("closedTrades"));
+            else if (tabParam === "open") dispatch(setActiveTab("openTrades"));
+
+            const sortParam = params.get("sort") as SortByType | null;
+            if (sortParam && VALID_SORTS.has(sortParam)) {
+                dispatch(setSortBy(sortParam));
+            }
+
+            const fromDate = parseISODateParam(params.get("from"));
+            const toDate = parseISODateParam(params.get("to"));
+            if (fromDate) {
+                setDateRange({ from: fromDate, to: toDate });
+                dispatch(setTimeframe("allHistory"));
+            } else {
+                const periodParam = params.get("period") as TimeframeType | null;
+                if (periodParam && VALID_PERIODS.has(periodParam)) {
+                    dispatch(setTimeframe(periodParam));
+                }
+            }
+        }
+        setUrlHydrated(true);
+    }, [dispatch, isStatisticsPage]);
+
+    // Respond to external reset requests (e.g. empty-state Clear all filters button).
+    useEffect(() => {
+        if (filterResetVersion !== lastResetVersion.current) {
+            lastResetVersion.current = filterResetVersion;
+            setSelectedSymbols(null);
+            setSearchQuery("");
+            setDateRange(null);
+        }
+    }, [filterResetVersion]);
 
     // Compile the unique set of all available symbol labels
     const allSymbols = useMemo(() => {
@@ -122,6 +190,48 @@ export default function Filtering({
         dispatch(setTimeframe(value));
     };
 
+    const hasActiveFilters = Boolean(
+        selectedSymbols !== null ||
+        dateRange?.from ||
+        sortBy ||
+        (timeframe && timeframe !== "allHistory")
+    );
+
+    useEffect(() => {
+        if (!urlHydrated || typeof window === "undefined") return;
+        const params = new URLSearchParams(window.location.search);
+
+        if (selectedSymbols !== null) {
+            params.set("symbols", selectedSymbols.join(","));
+        } else {
+            params.delete("symbols");
+        }
+
+        if (!isStatisticsPage) {
+            if (activeTab === "closedTrades") params.set("tab", "closed");
+            else params.delete("tab");
+
+            if (sortBy) params.set("sort", sortBy);
+            else params.delete("sort");
+
+            if (dateRange?.from) {
+                params.set("from", toISODateParam(dateRange.from));
+                if (dateRange.to) params.set("to", toISODateParam(dateRange.to));
+                else params.delete("to");
+                params.delete("period");
+            } else {
+                params.delete("from");
+                params.delete("to");
+                if (timeframe && timeframe !== "allHistory") params.set("period", timeframe);
+                else params.delete("period");
+            }
+        }
+
+        const qs = params.toString();
+        const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+        window.history.replaceState(null, "", nextUrl);
+    }, [urlHydrated, isStatisticsPage, selectedSymbols, activeTab, sortBy, dateRange, timeframe]);
+
     // Calculate Popover Trigger display label
     const triggerLabel = useMemo(() => {
         const selectedCount = effectiveSelectedSymbols?.length ?? allSymbols.length;
@@ -149,22 +259,22 @@ export default function Filtering({
     }, [allSymbols, searchQuery]);
 
     return (
-        <div className="px-4 py-3 border-b border-zinc-200 bg-white flex flex-wrap items-center justify-between gap-3 text-zinc-800 w-full max-w-none">
+        <div className="px-4 py-3 border-b border-zinc-200 bg-white flex flex-wrap items-center justify-between gap-2.5 text-zinc-800 w-full max-w-none">
             {/* Unified filters row */}
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
                 {/* Searchable symbol filter */}
                 <Popover>
                     <PopoverTrigger asChild>
                         <button
                             type="button"
                             aria-label={`Filter symbols. ${triggerLabel}`}
-                            className="flex items-center justify-between w-[168px] px-3 py-1.5 text-[13px] border border-zinc-200 rounded-md bg-white hover:bg-zinc-50 transition-colors shadow-xs font-medium text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+                            className="flex items-center justify-between w-[156px] h-8 px-2.5 text-[13px] border border-zinc-200 rounded-md bg-white hover:bg-zinc-50 transition-colors shadow-xs font-medium text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
                         >
                             <span className="flex items-center gap-1.5 truncate">
-                                <Search className="w-3.5 h-3.5 text-zinc-400" />
+                                <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
                                 <span className="truncate">{triggerLabel}</span>
                             </span>
-                            <ChevronDown className="w-3 h-3 text-zinc-400" />
+                            <ChevronDown className="w-3 h-3 text-zinc-400 shrink-0" aria-hidden="true" />
                         </button>
                     </PopoverTrigger>
                     <PopoverContent className="w-64 p-3 flex flex-col gap-2 bg-white border border-zinc-200 text-zinc-800 shadow-md" align="start">
@@ -190,10 +300,12 @@ export default function Filtering({
                         </div>
                         <Input
                             aria-label="Search symbols"
-                            placeholder="Search symbol..."
+                            placeholder="Search symbol…"
+                            spellCheck={false}
+                            autoComplete="off"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="h-8 text-[13px] bg-zinc-50/50 border-zinc-200 text-zinc-800 placeholder:text-zinc-400 focus-visible:ring-zinc-400"
+                            className="h-8 text-[13px] bg-zinc-50/50 border-zinc-200 text-zinc-800 placeholder:text-zinc-500 focus-visible:ring-zinc-400"
                         />
                         <div className="max-h-56 overflow-y-auto flex flex-col gap-1 pr-1 mt-1">
                             {filteredSymbols.length === 0 ? (
@@ -209,7 +321,7 @@ export default function Filtering({
                                             checked={effectiveSelectedSymbols === null || effectiveSelectedSymbols.includes(symbol)}
                                             onCheckedChange={(checked) => handleToggleSymbol(symbol, !!checked)}
                                         />
-                                        <span className="truncate">{symbol}</span>
+                                        <span className="truncate" translate="no">{symbol}</span>
                                     </label>
                                 ))
                             )}
@@ -241,10 +353,12 @@ export default function Filtering({
                             </TabsList>
                         </Tabs>
 
-                        {/* Date range */}
+                        {/* Unified Period & Date Range */}
                         <DatePickerWithRange
                             setDateRangeForFiltering={handleDateRangeChange}
                             dateRange={dateRange}
+                            timeframe={timeframe || "allHistory"}
+                            onTimeframeChange={handleTimeframeChange}
                         />
 
                         {/* Sort */}
@@ -252,7 +366,7 @@ export default function Filtering({
                             value={sortBy || "default"}
                             onValueChange={(value) => dispatch(setSortBy(value === "default" ? undefined : value))}
                         >
-                            <SelectTrigger aria-label="Sort trades" className="w-[132px] h-8 text-[13px] bg-white border-zinc-200 text-zinc-700 shadow-xs focus:ring-zinc-400">
+                            <SelectTrigger aria-label="Sort trades" className="w-[132px] h-8 text-[13px] bg-white border-zinc-200 text-zinc-700 shadow-xs focus-visible:ring-zinc-400">
                                 <SelectValue placeholder="Sort by" />
                             </SelectTrigger>
                             <SelectContent className="bg-white border-zinc-200 text-zinc-800">
@@ -270,35 +384,16 @@ export default function Filtering({
                                 </SelectGroup>
                             </SelectContent>
                         </Select>
-
-                        {/* Period */}
-                        <Select
-                            value={dateRange?.from ? "custom" : (timeframe || "allHistory")}
-                            onValueChange={handleTimeframeChange}
-                        >
-                            <SelectTrigger aria-label="Filter by period" className="w-[128px] h-8 text-[13px] bg-white border-zinc-200 text-zinc-700 shadow-xs focus:ring-zinc-400">
-                                <SelectValue placeholder="All history" />
-                            </SelectTrigger>
-                            <SelectContent className="bg-white border-zinc-200 text-zinc-800">
-                                <SelectGroup>
-                                    <SelectItem value="custom" disabled>Custom range</SelectItem>
-                                    <SelectItem value="today">Today</SelectItem>
-                                    <SelectItem value="thisWeek">Last 7 days</SelectItem>
-                                    <SelectItem value="thisMonth">This month</SelectItem>
-                                    <SelectItem value="allHistory">All history</SelectItem>
-                                </SelectGroup>
-                            </SelectContent>
-                        </Select>
                     </>
                 )}
             </div>
 
-            {/* Clear Filters reset triggers */}
-            {!isStatisticsPage && (
+            {/* Clear Filters — shown only when filters are active */}
+            {!isStatisticsPage && hasActiveFilters && (
                 <button
                     type="button"
                     onClick={handleResetAllFilters}
-                    className="text-[13px] text-zinc-500 hover:text-zinc-900 transition-colors font-medium px-3 py-1.5 bg-white hover:bg-zinc-50 rounded-md border border-zinc-200 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+                    className="h-8 text-[13px] text-zinc-600 hover:text-zinc-900 transition-colors font-medium px-2.5 bg-white hover:bg-zinc-50 rounded-md border border-zinc-200 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 shrink-0"
                 >
                     Clear filters
                 </button>

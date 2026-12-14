@@ -94,7 +94,7 @@ export default function DeleteTradeDialog({
                             ) : (
                                 <Trash2 size={14} aria-hidden="true" />
                             )}
-                            {isPending ? "Deleting..." : "Delete"}
+                            {isPending ? "Deleting…" : "Delete"}
                         </button>
                     </div>
                 </div>

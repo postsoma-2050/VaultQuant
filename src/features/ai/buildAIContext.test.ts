@@ -137,13 +137,38 @@ test("legacy snapshots preserve empty positions and never invent current account
 
 test("local instrument analysis uses realized events, excluding floating results", () => {
     const report = getAIReport([{ ...trade, result: "99999" }]);
-    assert(report.instruments.includes("LONG(1), "));
-    assert(report.instruments.includes("You didn't open unprofitable positions."));
+    assert(report.instruments.some((line) => line.includes("**LONG**: +$150.00 across 1 exit")));
+    assert(report.instruments.includes("No net-losing closed instruments recorded yet."));
     const onlyOpen = getAIReport([{ ...trade, closeEvents: [], result: "99999" }]);
-    assert(onlyOpen.instruments.includes("You didn't open profitable positions."));
-    assert(onlyOpen.instruments.includes("You didn't open unprofitable positions."));
+    assert(onlyOpen.instruments.includes("No profitable closed instruments recorded yet."));
+    assert(onlyOpen.instruments.includes("No net-losing closed instruments recorded yet."));
     const mixed = getAIReport([{ ...trade, closeEvents: [...trade.closeEvents!,
         { id: "loss", date: "2026-01-04", time: "12:00", quantityChange: -1, result: -200 },
     ] }]);
-    assert(mixed.instruments.includes("50"), "net loss uses exits once rather than parent P/L");
+    assert(mixed.instruments.some((line) => line.includes("$50.00")), "net loss uses exits once rather than parent P/L");
+});
+
+test("analyticsSummary precomputes exact overall, symbol, strategy adherence, and 3-hour windows", () => {
+    const data = buildAIContext([trade], { LONG: 180 }, [strategy], snapshotTime);
+    assert.ok(data.analyticsSummary);
+    assert.equal(data.analyticsSummary.overall.totalExitEvents, 1);
+    assert.equal(data.analyticsSummary.overall.totalCampaigns, 1);
+    assert.equal(data.analyticsSummary.overall.totalRealizedPnL, 150);
+    assert.equal(data.analyticsSummary.byDirection.buy.winRate, 100);
+    assert.deepEqual(data.analyticsSummary.bySymbol.topWinners[0], {
+        symbolName: "LONG",
+        exitCount: 1,
+        winRate: 100,
+        totalPnL: 150,
+    });
+    assert.deepEqual(data.analyticsSummary.byStrategy[0], {
+        strategyId: "s1",
+        strategyName: "Signal",
+        linkedTrades: 1,
+        exitCount: 1,
+        winRate: 100,
+        totalPnL: 150,
+        avgRuleAdherencePercent: 100,
+    });
+    assert.equal(data.analyticsSummary.byTimeWindow[0].window, "09:00-11:59");
 });

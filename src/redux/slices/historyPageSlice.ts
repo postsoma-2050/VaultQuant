@@ -6,6 +6,7 @@ type documentState = {
     sortBy: SortByType | undefined;
     timeframe: TimeframeType | undefined;
     activeTab: "openTrades" | "closedTrades";
+    filterResetVersion: number;
 };
 
 const initialState: documentState = {
@@ -13,6 +14,7 @@ const initialState: documentState = {
     sortBy: undefined,
     timeframe: undefined,
     activeTab: "openTrades",
+    filterResetVersion: 0,
 };
 
 const historyPageSlice = createSlice({
@@ -30,6 +32,11 @@ const historyPageSlice = createSlice({
         },
         setActiveTab: (state, action) => {
             state.activeTab = action.payload;
+        },
+        requestFilterReset: (state) => {
+            state.sortBy = undefined;
+            state.timeframe = "allHistory";
+            state.filterResetVersion += 1;
         },
         updateTradeInFilteredList: (state, action) => {
             if (state.filteredTrades !== undefined) {
@@ -56,6 +63,7 @@ export const {
     setSortBy,
     setTimeframe,
     setActiveTab,
+    requestFilterReset,
     updateTradeInFilteredList,
     removeTradeFromFilteredList,
 } = historyPageSlice.actions;

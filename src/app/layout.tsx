@@ -10,8 +10,11 @@ const mainFont = localFont({
 });
 
 export const metadata: Metadata = {
-    title: "VaultQuant | AI Trading Journal & Quantitative Terminal",
-    description: "Open-Source, Local-First AI Trading Journal & Quantitative Analytics Terminal",
+    title: {
+        default: "VaultQuant",
+        template: "%s · VaultQuant",
+    },
+    description: "Open-source, local-first trading journal and portfolio analytics",
     icons: {
         icon: [
             { url: "/icon.svg", type: "image/svg+xml" },
